@@ -210,6 +210,15 @@ const value = selector => call(selector => document.querySelector(selector)?.val
 const text = selector => call(selector => document.querySelector(selector)?.textContent.replace(/\s+/g, ' ').trim() ?? null, selector)
 const result = () => text('.calculator-result-value')
 async function assertResult(expected) { assert.equal(await result(), expected === null ? null : `${expected} kg`) }
+async function assertWaitingForReference() {
+  assert.equal(await value(reference), '')
+  assert.equal(await evaluate(`document.querySelector('${reference}').getAttribute('aria-invalid')`), 'false')
+  assert.equal(await text('#calculator-reference-error'), null)
+  assert.match(await text('.calculator-result-placeholder'), /Saisissez une charge de référence temporaire/)
+  assert.equal(await text('.calculator-formula'), null)
+  assert.equal(await text('.calculator [role=status]'), '')
+  await assertResult(null)
+}
 async function startTrial(input = '90') { await click(activate, '.calculator'); await enter(reference, input) }
 async function watchStorage() {
   await call(() => {
@@ -268,27 +277,56 @@ try {
   if (!baseline) {
     await check('Mode officiel par défaut et source explicite', async () => {
       await assertResult('75')
+      assert.equal(await text('.calculator-record .calculator-label'), 'Record personnel (1RM)')
+      assert.equal(await text('.calculator-record-value'), '100 kg')
+      assert.equal(await evaluate('Boolean(document.querySelector(".calculator-record input"))'), false)
       assert.equal(await value(reference), null)
       assert.match(await text('.calculator-formula'), /Snatch · Record enregistré : 100 kg × 75 %/)
       assert.equal(await value('#calculator-intensity'), '75')
       assert.equal(await value('#calculator-rounding'), 'none')
     })
     await watchStorage()
-    await check('Activation, préremplissage, record en lecture seule et aucun focus forcé', async () => {
+    await check('Activation : le champ temporaire remplace le bloc du record et reçoit le focus', async () => {
+      await enter('#calculator-intensity', '80')
+      await assertResult('80')
       await call(label => [...document.querySelectorAll('.calculator button')].find(button => button.textContent.trim() === label).focus({ preventScroll: true }), activate)
       await click(activate, '.calculator')
-      assert.equal(await value(reference), '100')
-      assert.equal(await evaluate('document.activeElement.tagName'), 'BUTTON')
-      assert.equal(await text('.calculator-record-value'), '100 kg')
-      assert.equal(await evaluate('Boolean(document.querySelector(".calculator-record input"))'), false)
+      assert.equal((await focusState()).id, 'calculator-temporary-reference')
+      await assertWaitingForReference()
+      assert.equal(await text('.calculator-record'), null)
+      assert.equal(await call(() => {
+        const section = document.querySelector('.calculator-reference')
+        return section.querySelector('.calculator-field').getBoundingClientRect().top === section.getBoundingClientRect().top
+      }), true, 'Le champ occupe le haut du bloc de référence')
+      assert.match(await text('#calculator-reference-hint'), /Utilisée uniquement pour ce calcul/)
+      assert.equal(await text('.calculator-reference-action'), restore)
       assert.equal(await evaluate('document.querySelector(".calculator-reference-action").getAttribute("aria-expanded")'), 'true')
-      await assertResult('75')
+    })
+    await check('Essai à 150 kg, retour au record de 100 kg et nouvelle activation vide', async () => {
+      await enter(reference, '150')
+      await assertResult('120')
+      await click(restore, '.calculator')
+      assert.equal(await text('.calculator-record .calculator-label'), 'Record personnel (1RM)')
+      assert.equal(await text('.calculator-record-value'), '100 kg')
+      assert.equal(await value('#calculator-exercise'), 'snatch')
+      assert.equal(await value('#calculator-intensity'), '80')
+      assert.equal(await value('#calculator-rounding'), 'none')
+      await assertResult('80')
+      await click('Records', '.primary-nav')
+      assert.match(await text('#record-snatch-row'), /100 kg/)
+      await click('Calculer', '.primary-nav')
+      await click(activate, '.calculator')
+      await assertWaitingForReference()
+      assert.equal(await text('.calculator-record'), null)
+      assert.equal((await focusState()).id, 'calculator-temporary-reference')
+      await assertStorageUnchanged()
+      await enter('#calculator-intensity', '75')
     })
     await check('Référence temporaire unique : 90 × 75 % = 67,5 kg', async () => {
       await enter(reference, '90')
       await assertResult('67,5')
       assert.match(await text('.calculator-formula'), /Référence temporaire : 90 kg × 75 %/)
-      assert.equal(await text('.calculator-record-value'), '100 kg')
+      assert.equal(await text('.calculator-record'), null)
       await capturePrimary('final-temporary-375', true)
       await viewport(1440)
       await capturePrimary('final-temporary-1440')
@@ -322,6 +360,7 @@ try {
       await enter(reference, '90')
       await enter('#calculator-intensity', '72,5')
       await select('#calculator-rounding', '5')
+      assert.equal(await value(reference), '90')
       await assertResult('65')
       await click(restore, '.calculator')
       await assertResult('75')
@@ -329,7 +368,9 @@ try {
       assert.equal(await value('#calculator-intensity'), '72,5')
       assert.equal(await value('#calculator-rounding'), '5')
       await click(activate, '.calculator')
-      assert.equal(await value(reference), '100')
+      await assertWaitingForReference()
+      assert.equal(await value('#calculator-intensity'), '72,5')
+      assert.equal(await value('#calculator-rounding'), '5')
     })
     await check('Changement d’exercice : essai oublié, intensité et arrondi conservés', async () => {
       await enter(reference, '90')
@@ -340,10 +381,10 @@ try {
       assert.equal(await value('#calculator-rounding'), '5')
       await select('#calculator-exercise', 'snatch')
       await click(activate, '.calculator')
-      assert.equal(await value(reference), '100')
+      await assertWaitingForReference()
     })
     await check('Références invalides : aucun résultat périmé ni retour silencieux au record', async () => {
-      for (const input of ['', ' ', '0', '-1', 'NaN', 'Infinity', '-Infinity', 'abc', '90kg', '9,2.5', '0x10', '9..5', '+90', '1e309']) {
+      for (const input of [' ', '0', '-1', 'NaN', 'Infinity', '-Infinity', 'abc', '90kg', '9,2.5', '0x10', '9..5', '+90', '1e309']) {
         await enter(reference, input)
         await assertResult(null)
         assert.equal(await evaluate(`document.querySelector('${reference}').getAttribute('aria-invalid')`), 'true', input)
@@ -351,8 +392,9 @@ try {
         assert.match(await evaluate(`document.querySelector('${reference}').getAttribute('aria-describedby')`), /calculator-reference-error/)
         assert.doesNotMatch(await text('.calculator-result'), /NaN|Infinity/)
       }
-      await enter(reference, '')
       await capturePrimary('final-invalid-1440')
+      await enter(reference, '')
+      await assertWaitingForReference()
       await enter(reference, '90')
       await select('#calculator-rounding', 'none')
       await enter('#calculator-intensity', '75')
@@ -379,6 +421,8 @@ try {
       assert.equal(await value('#calculator-exercise'), '')
       assert.match(await text('.calculator-missing-record'), /Aucun record enregistré/)
       await click(activate, '.calculator')
+      assert.equal((await focusState()).id, 'calculator-temporary-reference')
+      await assertWaitingForReference()
       await select('#calculator-exercise', 'front-squat')
       assert.match(await text('.calculator-missing-record'), /Aucun record pour Front Squat/)
       assert.equal(await value(reference), '')
@@ -484,12 +528,15 @@ try {
         assert.equal(await secondCall('Boolean(document.querySelector("#calculator-temporary-reference"))'), false)
         await secondCall('localStorage.setItem("liftboard.personal-records.v1", JSON.stringify([{exerciseId:"snatch",oneRepMaxKg:110},{exerciseId:"clean-and-jerk",oneRepMaxKg:120}]))')
         await command('Page.bringToFront')
-        for (let attempt = 0; attempt < 80 && await text('.calculator-record-value') !== '110 kg'; attempt++) await settle()
-        assert.equal(await text('.calculator-record-value'), '110 kg')
+        const savedRecord = '#record-snatch-row .record-value'
+        for (let attempt = 0; attempt < 80 && await text(savedRecord) !== '110 kg'; attempt++) await settle()
+        assert.equal(await text(savedRecord), '110 kg')
+        assert.equal(await text('.calculator-record'), null)
         assert.equal(await value(reference), '90')
         await assertResult('67,5')
         assert.deepEqual(await evaluate('window.calculatorStorageWrites'), [], 'Le calculateur ne réécrit pas le stockage après storage')
         await click(restore, '.calculator')
+        assert.equal(await text('.calculator-record-value'), '110 kg')
         await assertResult('82,5')
       } finally {
         second.close()
@@ -538,8 +585,10 @@ try {
       await key('Tab', 9)
       assert.match((await focusState()).text, /Tester une autre charge/)
       await key('Enter', 13)
-      assert.equal(await value(reference), '100', 'Activation clavier')
-      assert.match((await focusState()).text, /Utiliser mon record/, 'Focus sur le bouton de retour')
+      await assertWaitingForReference()
+      assert.equal((await focusState()).id, 'calculator-temporary-reference', 'Focus dès l’activation clavier')
+      await key('Tab', 9)
+      assert.match((await focusState()).text, /Utiliser mon record/, 'Bouton de retour accessible par Tab')
       await key('Tab', 9, 8)
       assert.equal((await focusState()).id, 'calculator-temporary-reference')
       assert.notEqual((await focusState()).outline, 'none')
@@ -615,11 +664,15 @@ try {
     })
     const observations = []
     for (const width of [320, 375, 412, 768, 1024, 1440]) for (const scale of [1, 2]) {
-      await check(`Responsive ${width} px, texte ${scale * 100} % : quatre états`, async () => {
-        for (const state of ['official', 'temporary', 'invalid', 'missing']) {
+      await check(`Responsive ${width} px, texte ${scale * 100} % : cinq états`, async () => {
+        for (const state of ['official', 'waiting', 'temporary', 'invalid', 'missing']) {
           await seed(state === 'missing' ? [] : testRecords)
           await viewport(width)
-          if (state !== 'official') await startTrial(state === 'invalid' ? '' : '90')
+          if (state === 'waiting') {
+            await click(activate, '.calculator')
+            await assertWaitingForReference()
+            assert.equal((await focusState()).id, 'calculator-temporary-reference')
+          } else if (state !== 'official') await startTrial(state === 'invalid' ? '0' : '90')
           if (scale === 2) await doubleText()
           await call(() => window.scrollTo({ top: 0, behavior: 'instant' }))
           const layout = await inspectLayout('.calculator')

@@ -44,7 +44,7 @@ function Calculator({ isActive, storedRecords, onOpenRecords }: CalculatorProps)
   const effectiveReference = temporaryInput === null
     ? record?.oneRepMaxKg ?? null
     : parseOneRepMax(temporaryInput)
-  const referenceError = temporaryInput !== null && effectiveReference === null
+  const referenceError = temporaryInput !== null && temporaryInput !== '' && effectiveReference === null
     ? 'Saisissez une charge de référence supérieure à 0 kg, avec une virgule ou un point si nécessaire.'
     : null
   const intensity = parseIntensity(intensityInput)
@@ -93,14 +93,7 @@ function Calculator({ isActive, storedRecords, onOpenRecords }: CalculatorProps)
                   Ouvrir les Records
                 </button>
               </div>
-            ) : record ? (
-              <div className="calculator-record">
-                <p className="calculator-label">Record personnel (1RM)</p>
-                <p className="calculator-record-value">
-                  {formatNumber(record.oneRepMaxKg)} <span>kg</span>
-                </p>
-              </div>
-            ) : (
+            ) : !record && (
               <div className="calculator-missing-record">
                 <h2>{exercise ? `Aucun record pour ${exercise.name}` : 'Aucun record enregistré'}</h2>
                 <p>Renseignez votre 1RM dans l’onglet Records pour calculer une charge.</p>
@@ -109,11 +102,20 @@ function Calculator({ isActive, storedRecords, onOpenRecords }: CalculatorProps)
                 </button>
               </div>
             )}
+            {record && temporaryInput === null && (
+              <div className="calculator-record">
+                <p className="calculator-label">Record personnel (1RM)</p>
+                <p className="calculator-record-value">
+                  {formatNumber(record.oneRepMaxKg)} <span>kg</span>
+                </p>
+              </div>
+            )}
             {temporaryInput !== null && (
               <div className="calculator-field">
                 <label htmlFor="calculator-temporary-reference">Charge de référence temporaire (kg)</label>
                 <input
                   id="calculator-temporary-reference"
+                  autoFocus
                   type="text"
                   inputMode="decimal"
                   autoComplete="off"
@@ -139,9 +141,7 @@ function Calculator({ isActive, storedRecords, onOpenRecords }: CalculatorProps)
               type="button"
               aria-expanded={temporaryInput !== null}
               aria-controls={temporaryInput !== null ? 'calculator-temporary-reference' : undefined}
-              onClick={() => setTemporaryInput(temporaryInput === null
-                ? record ? formatNumber(record.oneRepMaxKg) : ''
-                : null)}
+              onClick={() => setTemporaryInput(temporaryInput === null ? '' : null)}
             >
               {temporaryInput === null
                 ? 'Tester une autre charge de référence'
@@ -235,8 +235,8 @@ function Calculator({ isActive, storedRecords, onOpenRecords }: CalculatorProps)
             </>
           ) : (
             <p className="calculator-result-placeholder">
-              {referenceError
-                ? 'Saisissez une charge de référence temporaire valide pour calculer la charge.'
+              {temporaryInput !== null && effectiveReference === null
+                ? 'Saisissez une charge de référence temporaire pour calculer la charge.'
                 : temporaryInput !== null
                   ? 'Saisissez une intensité valide pour calculer la charge.'
                   : storedRecords.records === null

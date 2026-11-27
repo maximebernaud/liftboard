@@ -3,16 +3,18 @@ import { exercises, exerciseFamilies, type Exercise, type ExerciseId } from '../
 import { exerciseFavoritesStorageKey, loadExerciseFavorites, setExerciseFavorite } from '../data/exerciseFavorites'
 import { loadWorkouts } from '../data/workouts'
 import { normalizeExerciseSearch, recentExercises, searchExercises, type ExerciseFamilyFilter } from '../lib/exerciseSearch'
+import { observePickerViewport } from './exercisePickerViewport'
 import './ExercisePicker.css'
 
 type Props = {
+  openedByTouch: boolean
   purpose?: 'record'
   currentExerciseId?: ExerciseId
   onSelect: (id: ExerciseId) => void
   onCancel: () => void
 }
 
-export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, purpose }: Props) {
+export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, purpose, openedByTouch }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const id = useId()
@@ -35,10 +37,13 @@ export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, 
 
   useEffect(() => {
     const element = dialog.current
+    const input = search.current
+    if (!element || !input) return
     const previous = document.activeElement
     const overflow = document.body.style.overflow
-    element?.showModal()
-    search.current?.focus({ preventScroll: true })
+    const stopObserving = observePickerViewport(element, input, openedByTouch)
+    element.showModal() // Le premier contrôle natif est le bouton Fermer.
+    if (!openedByTouch) input.focus({ preventScroll: true })
     document.body.style.overflow = 'hidden'
     function refreshFavorites(event: StorageEvent) {
       if (event.key !== exerciseFavoritesStorageKey && event.key !== null) return
@@ -48,17 +53,19 @@ export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, 
     window.addEventListener('storage', refreshFavorites)
     return () => {
       window.removeEventListener('storage', refreshFavorites)
-      element?.close()
+      stopObserving()
+      element.close()
       document.body.style.overflow = overflow
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
       else document.querySelector<HTMLButtonElement>('.workout-add-exercise')?.focus({ preventScroll: true })
     }
-  }, [])
+  }, [openedByTouch])
 
   function toggleFavorite(exercise: Exercise) {
     const result = setExerciseFavorite(exercise.id, !favorites.includes(exercise.id))
     if (result.ok) { setStoredFavorites(result); setFavoriteError(null) }
     else setFavoriteError(result.error)
+    if (document.activeElement === search.current) return
     // La ligne peut passer du catalogue aux suggestions, ou disparaître du filtre.
     requestAnimationFrame(() => {
       const control = dialog.current?.querySelector<HTMLButtonElement>(`[data-favorite-id="${exercise.id}"]`)
@@ -98,6 +105,11 @@ export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, 
   }
 
   return <dialog ref={dialog} className="exercise-picker" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`}
+    onMouseDown={(event) => {
+      // Laisser le clic aboutir sans fermer le clavier ni déplacer la ligne sous le doigt.
+      if (event.currentTarget.hasAttribute('data-compact') && document.activeElement === search.current &&
+        event.target instanceof Element && event.target.closest('button')) event.preventDefault()
+    }}
     onKeyDown={(event) => {
       // Un champ search natif consomme sinon le premier Échap pour effacer sa valeur.
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel(); return }
@@ -112,14 +124,17 @@ export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, 
     <div className="exercise-picker-header">
       <div>
         <p className="exercise-picker-kicker">Bibliothèque<span> / {exercises.length} mouvements</span></p>
-        <h2 id={`${id}-title`}>{purpose === 'record' ? 'Ajouter un mouvement' : currentExerciseId ? 'Changer de mouvement' : 'Choisir un exercice'}</h2>
+        <h2 id={`${id}-title`}>
+          <span className="exercise-picker-full-title">{purpose === 'record' ? 'Ajouter un mouvement' : currentExerciseId ? 'Changer de mouvement' : 'Choisir un exercice'}</span>
+          <span className="exercise-picker-short-title">Exercices</span>
+        </h2>
       </div>
       <button className="exercise-picker-close" type="button" onClick={onCancel} aria-label="Fermer le sélecteur d’exercices">✕</button>
     </div>
     <div className="exercise-picker-search">
       <label htmlFor={`${id}-search`}>Rechercher un exercice</label>
       <div className="exercise-picker-search-field">
-        <input ref={search} id={`${id}-search`} type="search" value={query} autoComplete="off" spellCheck={false}
+        <input ref={search} id={`${id}-search`} type="search" value={query} aria-describedby={`${id}-hint`} autoComplete="off" spellCheck={false}
           placeholder="Snatch, arraché, squat…" onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault() }} />
         {query && <button className="exercise-picker-clear" type="button" onClick={() => { setQuery(''); search.current?.focus() }} aria-label="Effacer la recherche">✕</button>}
@@ -127,28 +142,30 @@ export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, 
       <p id={`${id}-hint`}>Nom, alias français ou anglais, technique.</p>
     </div>
     <div className="exercise-picker-scroll">
-      <fieldset className="exercise-picker-families">
-        <legend>Famille</legend>
-        <div className="exercise-picker-chips">
-          {[{ id: 'all' as const, name: 'Tous' }, ...exerciseFamilies].map((item) => <button type="button" key={item.id}
-            aria-pressed={family === item.id} onClick={() => setFamily(item.id)}>
-            {family === item.id && <span aria-hidden="true">✓ </span>}{item.name}
-          </button>)}
+      <div className="exercise-picker-filters">
+        <fieldset className="exercise-picker-families">
+          <legend>Famille</legend>
+          <div className="exercise-picker-chips">
+            {[{ id: 'all' as const, name: 'Tous' }, ...exerciseFamilies].map((item) => <button type="button" key={item.id}
+              aria-pressed={family === item.id} onClick={() => setFamily(item.id)}>
+              {family === item.id && <span aria-hidden="true">✓ </span>}{item.name}
+            </button>)}
+          </div>
+          <select className="exercise-picker-family-select" aria-label="Filtrer par famille" value={family} onChange={(event) => {
+            const selected = exerciseFamilies.find((item) => item.id === event.target.value)
+            setFamily(selected?.id ?? 'all')
+          }}>
+            <option value="all">Toutes les familles</option>
+            {exerciseFamilies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </fieldset>
+        <div className="exercise-picker-toolbar" aria-label="Accès aux favoris">
+          <button type="button" aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly((current) => !current)}>
+            <span aria-hidden="true">{favoritesOnly ? '★' : '☆'}</span> <span className="exercise-picker-favorites-label">Favoris </span>({favorites.length}){favoritesOnly && <span aria-hidden="true"> ✓</span>}
+          </button>
+          {(query || family !== 'all' || favoritesOnly) && <button type="button" onClick={resetFilters}>Tout réinitialiser</button>}
+          <p role="status" aria-live="polite" aria-atomic="true">{results.length} exercice{results.length > 1 ? 's' : ''}</p>
         </div>
-        <select className="exercise-picker-family-select" aria-label="Filtrer par famille" value={family} onChange={(event) => {
-          const selected = exerciseFamilies.find((item) => item.id === event.target.value)
-          setFamily(selected?.id ?? 'all')
-        }}>
-          <option value="all">Toutes les familles</option>
-          {exerciseFamilies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-      </fieldset>
-      <div className="exercise-picker-toolbar" aria-label="Accès aux favoris">
-        <button type="button" aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly((current) => !current)}>
-          <span aria-hidden="true">{favoritesOnly ? '★' : '☆'}</span> Favoris ({favorites.length}){favoritesOnly && <span aria-hidden="true"> ✓</span>}
-        </button>
-        {(query || family !== 'all' || favoritesOnly) && <button type="button" onClick={resetFilters}>Tout réinitialiser</button>}
-        <p role="status" aria-live="polite" aria-atomic="true">{results.length} exercice{results.length > 1 ? 's' : ''}</p>
       </div>
       {error && <div className="exercise-picker-error">
         <p className="record-error" role="alert">{error}</p>

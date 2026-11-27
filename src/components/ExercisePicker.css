@@ -17,6 +17,14 @@
   flex-direction: column;
 }
 
+.exercise-picker-short-title {
+  display: none;
+}
+
+.exercise-picker-filters {
+  display: contents;
+}
+
 .exercise-picker::backdrop {
   background: color-mix(in srgb, var(--lb-color-bg) 85%, transparent);
 }
@@ -356,14 +364,106 @@
   }
 }
 
-/* Avec le clavier virtuel ou en paysage, tout le dialogue peut défiler. */
+/* En fenêtre basse, garder aussi le formulaire normal accessible au clavier physique. */
 @media (max-height: 600px) {
-  .exercise-picker[open] {
+  .exercise-picker[open]:not([data-compact]) {
     display: block;
     overflow-y: auto;
   }
 
-  .exercise-picker-scroll {
+  .exercise-picker:not([data-compact]) .exercise-picker-scroll {
     overflow: visible;
   }
+}
+
+.exercise-picker[data-fit-viewport] {
+  position: fixed;
+  inset-block: var(--picker-top) auto;
+  margin-block: 0;
+  max-height: var(--picker-height);
+}
+
+.exercise-picker[data-compact] {
+  height: var(--picker-height);
+}
+
+.exercise-picker[data-compact] :is(.exercise-picker-full-title, .exercise-picker-kicker, .exercise-picker-footer, .exercise-picker-chips) {
+  display: none;
+}
+
+.exercise-picker[data-compact] :is(.exercise-picker-short-title, .exercise-picker-family-select) {
+  display: block;
+}
+
+.exercise-picker[data-compact] :is(.exercise-picker-search label, .exercise-picker-search p, .exercise-picker-families legend, .exercise-picker-favorites-label),
+.exercise-picker[data-compact] .exercise-picker-scroll > section:only-of-type > h3 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.exercise-picker[data-compact] :is(.exercise-picker-header, .exercise-picker-search, .exercise-picker-scroll) {
+  padding-inline: max(var(--lb-space-3), env(safe-area-inset-left)) max(var(--lb-space-3), env(safe-area-inset-right));
+}
+
+.exercise-picker[data-compact] .exercise-picker-header {
+  align-items: center;
+  padding-block: max(var(--lb-space-1), env(safe-area-inset-top)) 0;
+}
+
+.exercise-picker[data-compact] h2 {
+  font-size: 1.25rem;
+}
+
+.exercise-picker[data-compact] .exercise-picker-search {
+  padding-block: var(--lb-space-1) var(--lb-space-2);
+}
+
+.exercise-picker[data-compact] :is(input, select) {
+  min-height: var(--lb-control-height);
+  padding-block: var(--lb-space-1);
+}
+
+.exercise-picker[data-compact] .exercise-picker-scroll {
+  flex: 1;
+  scrollbar-gutter: auto;
+  padding-block: var(--lb-space-2) max(var(--lb-space-2), env(safe-area-inset-bottom));
+}
+
+/* Les filtres défilent avec les lignes, y compris en paysage ou en texte agrandi. */
+.exercise-picker[data-compact] .exercise-picker-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lb-space-1) var(--lb-space-2);
+}
+
+.exercise-picker[data-compact] .exercise-picker-families {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+
+.exercise-picker[data-compact] .exercise-picker-toolbar {
+  display: contents;
+}
+
+.exercise-picker[data-compact] .exercise-picker-toolbar button {
+  padding-inline: var(--lb-space-2);
+}
+
+.exercise-picker[data-compact] .exercise-picker-scroll h3 {
+  margin-top: var(--lb-space-2);
+}
+
+.exercise-picker[data-compact] .exercise-picker-list {
+  margin-top: 0;
+}
+
+.exercise-picker[data-compact] .exercise-picker-choice {
+  padding-block: var(--lb-space-1);
 }

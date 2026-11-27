@@ -14,6 +14,7 @@ import type { AppWorkoutDraft as WorkoutDraft,AppDraftErrors as WorkoutDraftErro
 import WorkoutNotesFields from './WorkoutNotesFields'
 import WorkoutConfirmation from './WorkoutConfirmation'
 import ExercisePicker from './ExercisePicker'
+import { isTouchActivation } from './exercisePickerViewport'
 
 // Un seul contrôle combine le pas et la direction pour rester compact sur mobile.
 const roundingOptions: { value: string; label: string; rounding: WorkoutSetRounding }[]=[
@@ -74,7 +75,7 @@ type ExerciseBlockProps={
   onChange: (update: (draft: WorkoutDraft) => WorkoutDraft) => void
   onRemove: () => void
   onOpenRecords: () => void
-  onChooseMovement: () => void
+  onChooseMovement: (openedByTouch: boolean) => void
   initiallyExpanded: boolean
   showErrors: boolean
 }
@@ -128,7 +129,7 @@ function ExerciseBlock({ block,number,errors,storedRecords,onChange,onRemove,onO
             className="record-button workout-movement-button"
             aria-label={`Changer le mouvement de l’exercice ${number} : ${exerciseName}`}
             aria-haspopup="dialog"
-            onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); onChooseMovement() }}
+            onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); onChooseMovement(isTouchActivation(event.nativeEvent)) }}
           >
             <span>{exerciseName}</span><span aria-hidden="true">Changer ↗</span>
           </button>
@@ -374,7 +375,7 @@ type WorkoutEditorProps={
 function WorkoutEditor({ draft,storedRecords,onChange,onOpenRecords,showErrors=false }: WorkoutEditorProps) {
   const addExerciseButton=useRef<HTMLButtonElement>(null)
   const [pendingRemoval,setPendingRemoval]=useState<WorkoutExerciseDraft|null>(null)
-  const [picker,setPicker]=useState<{ blockId?: string }|null>(null)
+  const [picker,setPicker]=useState<{ blockId?: string; openedByTouch: boolean }|null>(null)
   const [addedBlockId,setAddedBlockId]=useState<string|null>(null)
   const [pendingMovement,setPendingMovement]=useState<{ blockId: string; exerciseId: ExerciseId }|null>(null)
   const { errors }=validateWorkoutDraft(draft,storedRecords.records)
@@ -448,7 +449,7 @@ function WorkoutEditor({ draft,storedRecords,onChange,onOpenRecords,showErrors=f
               storedRecords={storedRecords}
               onChange={onChange}
               onOpenRecords={onOpenRecords}
-              onChooseMovement={() => setPicker({ blockId: block.id })}
+              onChooseMovement={(openedByTouch) => setPicker({ blockId: block.id, openedByTouch })}
               initiallyExpanded={block.id===addedBlockId}
               showErrors={showErrors}
               onRemove={() => {
@@ -464,7 +465,7 @@ function WorkoutEditor({ draft,storedRecords,onChange,onOpenRecords,showErrors=f
           className="record-button workout-add-exercise"
           type="button"
           aria-haspopup="dialog"
-          onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setPicker({}) }}
+          onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setPicker({ openedByTouch: isTouchActivation(event.nativeEvent) }) }}
         >
           + Ajouter un exercice
         </button>
@@ -476,7 +477,7 @@ function WorkoutEditor({ draft,storedRecords,onChange,onOpenRecords,showErrors=f
           onChange((current) => ({ ...current,notes: { ...current.notes,[category]: text } }))
         } />
       </details>
-      {picker&&<ExercisePicker currentExerciseId={draft.exercises.find((block) => block.id===picker.blockId)?.exerciseId}
+      {picker&&<ExercisePicker openedByTouch={picker.openedByTouch} currentExerciseId={draft.exercises.find((block) => block.id===picker.blockId)?.exerciseId}
         onSelect={chooseExercise} onCancel={() => setPicker(null)} />}
       {pendingMovement&&<WorkoutConfirmation title="Changer le mouvement ?" confirmLabel="Changer le mouvement"
         onCancel={() => setPendingMovement(null)} onConfirm={() => {

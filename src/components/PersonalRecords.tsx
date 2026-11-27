@@ -6,6 +6,7 @@ import {
 import ExerciseCard from './ExerciseCard'
 import { exercises, isRecordExerciseId, type Exercise } from '../data/exercises'
 import ExercisePicker from './ExercisePicker'
+import { isTouchActivation } from './exercisePickerViewport'
 import WorkoutConfirmation from './WorkoutConfirmation'
 import { recordDiscardMessage, type RecordEditDraft } from '../lib/recordDiscard'
 import './PersonalRecords.css'
@@ -23,7 +24,7 @@ function PersonalRecords({ isActive, storedRecords, onPersist, onReload, onPendi
   const [unsavedDraft, setUnsavedDraft] = useState<RecordEditDraft | null>(null)
   const hasUnsavedChanges = unsavedDraft !== null
   const [pendingExerciseId, setPendingExerciseId] = useState<Exercise['id'] | null>(null)
-  const [picker, setPicker] = useState(false)
+  const [picker, setPicker] = useState<{ openedByTouch: boolean } | null>(null)
   const [addedExerciseId, setAddedExerciseId] = useState<Exercise['id'] | null>(null)
   useEffect(() => { onPendingChange(editingExerciseId !== null) }, [editingExerciseId, onPendingChange])
 
@@ -53,7 +54,10 @@ function PersonalRecords({ isActive, storedRecords, onPersist, onReload, onPendi
   return (
     <>
       <button className="record-button records-add-movement" type="button" disabled={records === null}
-        aria-haspopup="dialog" onClick={() => setPicker(true)}>Ajouter un mouvement</button>
+        aria-haspopup="dialog" onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true })
+          setPicker({ openedByTouch: isTouchActivation(event.nativeEvent) })
+        }}>Ajouter un mouvement</button>
       {records === null && (
         <div className="records-storage-error">
           <p role="alert">{error}</p>
@@ -96,9 +100,9 @@ function PersonalRecords({ isActive, storedRecords, onPersist, onReload, onPendi
       <p className="records-storage-note records-footer">
         Vos records sont enregistrés uniquement dans ce navigateur, sur cet appareil.
       </p>
-      {picker && <ExercisePicker purpose="record" onCancel={() => setPicker(false)} onSelect={(id) => {
+      {picker && <ExercisePicker purpose="record" openedByTouch={picker.openedByTouch} onCancel={() => setPicker(null)} onSelect={(id) => {
         setAddedExerciseId(id)
-        setPicker(false)
+        setPicker(null)
         requestAnimationFrame(() => document.getElementById(`record-${id}-row`)?.querySelector<HTMLButtonElement>('.record-actions button')?.click())
       }} />}
       {pendingExerciseId && discardMessage && (

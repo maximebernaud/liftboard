@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { exercises, parseOneRepMax, type Exercise, type RecordsLoadResult } from '../data/personalRecords'
+import { exercises, isRecordExerciseId, type ExerciseId } from '../data/exercises'
+import { parseOneRepMax, type RecordsLoadResult } from '../data/personalRecords'
 import { calculateLoad, parseIntensity, roundingIncrements, type RoundingIncrement } from '../lib/loadCalculator'
 import { handleNumericArrow } from '../lib/numericInput'
 import './Calculator.css'
@@ -21,7 +22,7 @@ function formatNumber(value: number): string {
 }
 
 function Calculator({ isActive, storedRecords, onOpenRecords }: CalculatorProps) {
-  const [exerciseId, setExerciseId] = useState<Exercise['id']>(exercises[0].id)
+  const [exerciseId, setExerciseId] = useState<ExerciseId | null>(null)
   const [intensityInput, setIntensityInput] = useState('75')
   const [roundingIncrement, setRoundingIncrement] = useState<RoundingIncrement>(null)
   // null : record officiel ; une chaîne (même vide) : essai temporaire.
@@ -32,8 +33,14 @@ function Calculator({ isActive, storedRecords, onOpenRecords }: CalculatorProps)
     if (temporaryInput !== null) setTemporaryInput(null)
     if (isEditingNumber) setIsEditingNumber(false)
   }
-  const exercise = exercises.find((item) => item.id === exerciseId) ?? exercises[0]
-  const record = storedRecords.records?.find((item) => item.exerciseId === exerciseId)
+  const recordsById = new Map(storedRecords.records?.map((record) => [record.exerciseId, record]))
+  const options = exercises.filter(({ id }) => recordsById.has(id) ||
+    (temporaryInput !== null && (isRecordExerciseId(id) || id === exerciseId)))
+  const exercise = options.find(({ id }) => id === exerciseId) ?? options[0]
+  const selectedId = exercise?.id ?? null
+  // Si le record disparaît, conserver le nouveau choix même si l’ancien record revient.
+  if (exerciseId !== selectedId) setExerciseId(selectedId)
+  const record = exercise && recordsById.get(exercise.id)
   const effectiveReference = temporaryInput === null
     ? record?.oneRepMaxKg ?? null
     : parseOneRepMax(temporaryInput)
@@ -60,16 +67,18 @@ function Calculator({ isActive, storedRecords, onOpenRecords }: CalculatorProps)
             <label htmlFor="calculator-exercise">Exercice</label>
             <select
               id="calculator-exercise"
-              value={exerciseId}
+              value={selectedId ?? ''}
+              disabled={!exercise}
               onChange={(event) => {
-                const selected = exercises.find((item) => item.id === event.target.value)
+                const selected = options.find((item) => item.id === event.target.value)
                 if (selected) {
                   setExerciseId(selected.id)
-                  setTemporaryInput(null)
+                  setTemporaryInput(recordsById.has(selected.id) ? null : '')
                 }
               }}
             >
-              {exercises.map((item) => (
+              {!exercise && <option value="">Aucun record disponible</option>}
+              {options.map((item) => (
                 <option key={item.id} value={item.id}>{item.name}</option>
               ))}
             </select>
@@ -93,7 +102,7 @@ function Calculator({ isActive, storedRecords, onOpenRecords }: CalculatorProps)
               </div>
             ) : (
               <div className="calculator-missing-record">
-                <h2>Aucun record pour {exercise.name}</h2>
+                <h2>{exercise ? `Aucun record pour ${exercise.name}` : 'Aucun record enregistré'}</h2>
                 <p>Renseignez votre 1RM dans l’onglet Records pour calculer une charge.</p>
                 <button className="record-button" type="button" onClick={onOpenRecords}>
                   Renseigner mon record
@@ -204,7 +213,7 @@ function Calculator({ isActive, storedRecords, onOpenRecords }: CalculatorProps)
               : ''}
           </span>
           <h2>{roundingIncrement === null ? 'Charge calculée' : 'Charge arrondie'}</h2>
-          {effectiveReference !== null && result && intensity !== null ? (
+          {exercise && effectiveReference !== null && result && intensity !== null ? (
             <>
               <p className="calculator-result-value">
                 {formatNumber(result.roundedKg)} <span>kg</span>

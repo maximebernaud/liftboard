@@ -121,7 +121,7 @@ try {
     await reload()
     assert.equal(await call(() => document.querySelectorAll('.exercise-card').length), 5)
     assert.match(await call(() => document.querySelector('#record-clean-row').textContent), /100 kg/)
-    assert.equal(await call(() => document.querySelector('#calculator-exercise').options.length), 4)
+    assert.deepEqual(await call(() => [...document.querySelector('#calculator-exercise').options].map(option => option.value)), ['clean'])
     await capture('03-records-clean-enregistre')
     await click('Ajouter un mouvement')
     await chooseExercise('clean')

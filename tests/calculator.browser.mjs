@@ -37,7 +37,7 @@ async function evaluate(expression) {
 }
 const call = (fn, ...args) => evaluate(`(${fn.toString()})(${args.map(value => JSON.stringify(value)).join(',')})`)
 const settle = () => evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
-const { addExercise } = exercisePickerActions({ call, click, settle })
+const { addExercise, chooseExercise } = exercisePickerActions({ call, click, settle })
 async function waitForApp() {
   for (let attempt = 0; attempt < 80; attempt++) {
     if (await evaluate('Boolean(document.querySelector("#workout-page-title"))')) { await settle(); return }
@@ -373,9 +373,14 @@ try {
       }
     })
     await check('Sans record : activation vide, calcul valide et annulation sans sauvegarde', async () => {
+      await assertStorageUnchanged()
+      await seed([])
+      await watchStorage()
+      assert.equal(await value('#calculator-exercise'), '')
+      assert.match(await text('.calculator-missing-record'), /Aucun record enregistré/)
+      await click(activate, '.calculator')
       await select('#calculator-exercise', 'front-squat')
       assert.match(await text('.calculator-missing-record'), /Aucun record pour Front Squat/)
-      await click(activate, '.calculator')
       assert.equal(await value(reference), '')
       await assertResult(null)
       await enter(reference, '90')
@@ -389,6 +394,8 @@ try {
     })
     await check('Aucune écriture localStorage, Records et séances strictement identiques', assertStorageUnchanged)
     await check('Navigation : essai oublié sans perdre les paramètres', async () => {
+      await seed()
+      await watchStorage()
       await select('#calculator-exercise', 'snatch')
       await startTrial('90')
       await enter('#calculator-intensity', '72,5')
@@ -552,13 +559,66 @@ try {
       await key('Tab', 9)
       assert.equal((await focusState()).id, 'calculator-intensity')
     })
+    await check('E3-B : Records alimente les options, la référence et le résultat sans rechargement', async () => {
+      const historical = ['snatch', 'clean-and-jerk', 'front-squat', 'back-squat']
+      const exercise = '#calculator-exercise'
+      const ids = () => call(() => [...document.querySelector('#calculator-exercise').options].map(option => option.value))
+      const block = 'block-power-snatch'
+      const row = '#record-block-power-snatch-row'
+      const editor = '.record-editor-dialog[open]'
+      await seed(historical.map((exerciseId, index) => ({ exerciseId, oneRepMaxKg: 100 + 10 * index })).reverse())
+      assert.deepEqual(await ids(), historical)
+      for (const [index, id] of historical.entries()) {
+        await select(exercise, id)
+        await assertResult(String((100 + 10 * index) * 0.75).replace('.', ','))
+      }
+      await viewport(1440)
+      await click('Records', '.primary-nav')
+      await click('Ajouter un mouvement')
+      await chooseExercise(block)
+      await enter('#record-block-power-snatch', '150')
+      await click('Enregistrer', editor)
+      assert.match(await text(row), /150 kg/)
+      await click('Calculer', '.primary-nav')
+      assert.equal(await value(exercise), 'back-squat')
+      assert.deepEqual(await ids(), [...historical, block])
+      await select(exercise, block)
+      await enter('#calculator-intensity', '80')
+      assert.equal(await value('#calculator-rounding'), 'none')
+      assert.match(await text('.calculator-formula'), /Block Power Snatch · Record enregistré : 150 kg × 80 %/)
+      await assertResult('120')
+      await capturePrimary('e3b-block-power-snatch-1440')
+      await viewport(375)
+      await capturePrimary('e3b-block-power-snatch-375', true)
+      await reload()
+      assert.deepEqual(await ids(), [...historical, block])
+      await select(exercise, block)
+      assert.equal(await text('.calculator-record-value'), '150 kg')
+      await enter('#calculator-intensity', '80')
+      await click('Records', '.primary-nav')
+      await click('Modifier', row)
+      await enter('#record-block-power-snatch', '155')
+      await click('Enregistrer', editor)
+      await click('Calculer', '.primary-nav')
+      assert.equal(await value(exercise), block)
+      assert.equal(await text('.calculator-record-value'), '155 kg')
+      await assertResult('124')
+      await click('Records', '.primary-nav')
+      await click('Modifier', row)
+      await click('Effacer ce record', editor)
+      await click('Effacer le record', '.record-dialog[open]:not(.record-editor-dialog)')
+      await click('Calculer', '.primary-nav')
+      assert.deepEqual(await ids(), historical)
+      assert.equal(await value(exercise), 'snatch')
+      assert.match(await text('.calculator-formula'), /Snatch · Record enregistré : 100 kg × 80 %/)
+      await assertResult('80')
+    })
     const observations = []
     for (const width of [320, 375, 412, 768, 1024, 1440]) for (const scale of [1, 2]) {
       await check(`Responsive ${width} px, texte ${scale * 100} % : quatre états`, async () => {
         for (const state of ['official', 'temporary', 'invalid', 'missing']) {
-          await seed()
+          await seed(state === 'missing' ? [] : testRecords)
           await viewport(width)
-          if (state === 'missing') await select('#calculator-exercise', 'front-squat')
           if (state !== 'official') await startTrial(state === 'invalid' ? '' : '90')
           if (scale === 2) await doubleText()
           await call(() => window.scrollTo({ top: 0, behavior: 'instant' }))

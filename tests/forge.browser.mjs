@@ -431,8 +431,7 @@ try {
     })
     await check('Calculer : record absent, accès Records et résultat actualisé après enregistrement', async () => {
       await call(() => {
-        const records = JSON.parse(localStorage.getItem('liftboard.personal-records.v1'))
-        localStorage.setItem('liftboard.personal-records.v1', JSON.stringify(records.filter(record => record.exerciseId !== 'snatch')))
+        localStorage.setItem('liftboard.personal-records.v1', '[]')
       })
       await command('Page.reload')
       await new Promise(resolve => setTimeout(resolve, 200))

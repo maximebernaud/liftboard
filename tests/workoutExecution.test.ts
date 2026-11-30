@@ -356,7 +356,7 @@ describe('écritures ciblées et protection des données', () => {
     const source = fixture(), storage = new MemoryStorage()
     createWorkout(source, storage)
     assert.equal(updateWorkoutSetExecution(source, 'absent', 'absent', performed, storage).ok, false)
-    deleteWorkout(source.id, storage)
+    assert.ok(deleteWorkout(source, storage).ok)
     assert.equal(save(source, performed, storage).ok, false)
     assert.deepEqual(read(storage), [])
   })
@@ -415,7 +415,7 @@ describe('écritures ciblées et protection des données', () => {
     for (const raw of ['{corrompu', JSON.stringify([corrupted])]) {
       storage.data.set(workoutsStorageKey, raw)
       for (const result of [save(source, performed, storage), createWorkout(source, storage),
-        updateWorkout(source, source, storage), deleteWorkout(source.id, storage), updateWorkoutNote(source.id, 'during', 'Texte', storage)]) {
+        updateWorkout(source, source, storage), deleteWorkout(source, storage), updateWorkoutNote(source.id, 'during', 'Texte', storage)]) {
         assert.equal(result.ok, false)
       }
       assert.equal(storage.writes, 0)

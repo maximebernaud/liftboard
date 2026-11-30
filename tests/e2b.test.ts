@@ -248,7 +248,7 @@ describe('suivi, historique et concurrence E2-B', () => {
     storage.fail = false
     assert.ok(updateWorkoutSetExecution(original, block.id, set.id, attempt, storage).ok)
     assert.equal(updateWorkoutSetExecution(original, block.id, set.id, { ...attempt, loadKg: 105 }, storage).ok, false)
-    assert.ok(deleteWorkout(original.id, storage).ok)
+    assert.ok(deleteWorkout(read(storage), storage).ok)
     assert.equal(updateWorkoutSetExecution(original, block.id, set.id, attempt, storage).ok, false)
   })
 })

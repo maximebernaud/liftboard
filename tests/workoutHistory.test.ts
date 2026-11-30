@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
-  completeWorkout, createWorkout, deleteWorkout, loadWorkouts, reopenWorkout, sortWorkouts,
+  completeWorkout, createWorkout, loadWorkouts, reopenWorkout, sortWorkouts,
   updateWorkout, updateWorkoutNotes, updateWorkoutSetExecution, workoutsStorageKey,
 } from '../src/data/workouts.ts'
 import { getWorkoutProgress } from '../src/lib/workoutExecution.ts'
@@ -151,7 +151,7 @@ describe('transitions obsolètes et stockage en échec', () => {
         const before = storage.raw
         assert.equal(operation(source, storage).ok, false)
         assert.equal(storage.raw, before)
-        deleteWorkout(source.id, storage)
+        storage.raw = '[]' // La cible a disparu (par exemple après une restauration).
         assert.equal(operation(source, storage).ok, false)
         assert.deepEqual(read(storage), [])
       }
@@ -228,7 +228,7 @@ describe('réouverture et notes historiques', () => {
     assert.equal(storage.raw, before)
     assert.equal(updateWorkoutNotes(source.id, { during: 'Nouvelle observation' }, storage, source.notes).ok, true)
     assert.equal(read(storage)[0].notes.after, 'Bilan récent')
-    deleteWorkout(source.id, storage)
+    storage.raw = '[]'
     assert.equal(updateWorkoutNotes(source.id, { after: 'Bilan' }, storage, source.notes).ok, false)
     assert.deepEqual(read(storage), [])
   })

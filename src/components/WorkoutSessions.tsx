@@ -52,7 +52,7 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
   const [discardExecution,setDiscardExecution]=useState<(() => void)|null>(null)
   const [showErrors,setShowErrors]=useState(false)
   const [error,setError]=useState<string|null>(null)
-  const [deleting,setDeleting]=useState(false)
+  const [deleteTarget,setDeleteTarget]=useState<Workout|null>(null)
   const [deleteError,setDeleteError]=useState<string|null>(null)
   const [discard,setDiscard]=useState<(() => void)|null>(null)
   const heading=useRef<HTMLHeadingElement>(null)
@@ -202,15 +202,44 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
     changeView('list')
   }
 
-  function confirmDelete() {
-    if(!selected) return
-    const result=deleteWorkout(selected.id)
-    if(!result.ok) { setDeleteError(result.error); return }
-    setStored(result)
-    if(original?.id===selected.id) { setDraft(null); setOriginal(null); setHasEdits(false) }
+  function closeDeleteToList(message: string|null = null) {
+    setDeleteTarget(null)
     setSelected(null)
-    setDeleting(false)
     changeView('list')
+    setError(message)
+  }
+
+  function cancelDelete() {
+    if(!editable) { closeDeleteToList(); return }
+    setDeleteTarget(null)
+    // Le bouton d'origine peut avoir été démonté pendant une panne de lecture.
+    requestAnimationFrame(() => {
+      if(document.activeElement===document.body) heading.current?.focus({ preventScroll: true })
+    })
+  }
+
+  function confirmDelete() {
+    if(!deleteTarget) return
+    const result=deleteWorkout(deleteTarget)
+    if(!result.ok) {
+      if('workouts' in result) {
+        setStored({ ok: true,workouts: result.workouts })
+        closeDeleteToList(result.error)
+      } else {
+        const current=result.reason==='read'? result:loadWorkouts()
+        setStored(current)
+        if(current.ok) {
+          const latest=current.workouts.find(item => item.id===deleteTarget.id)
+          if(latest?.status!=='planned') { closeDeleteToList(result.error); return }
+          setSelected(latest)
+        }
+        setDeleteError(result.error)
+      }
+      return
+    }
+    setStored(result)
+    if(original?.id===deleteTarget.id) { setDraft(null); setOriginal(null); setHasEdits(false) }
+    closeDeleteToList()
   }
 
   return (
@@ -279,7 +308,7 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
           {error&&<p className="record-error" role="alert">{error}</p>}
           <WorkoutDetail workout={selected} forge onBack={() => changeView('list')} onTrack={() => openWorkout(selected.id,'tracking')} onEdit={editWorkout} onNotes={() => openWorkout(selected.id,'notes')} onDelete={() => {
             setDeleteError(null)
-            setDeleting(true)
+            setDeleteTarget(structuredClone(selected))
           }} />
         </>
       ):(
@@ -339,10 +368,10 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
           {backupPanel}
         </>
       )}
-      {deleting&&selected&&(
+      {deleteTarget&&(
         <WorkoutConfirmation title="Supprimer cette séance ?" confirmLabel="Supprimer la séance" error={deleteError}
-          onCancel={() => setDeleting(false)} onConfirm={confirmDelete}>
-          <p><strong>{selected.title}</strong> du {formatWorkoutDate(selected.date)} et ses notes seront définitivement supprimées.</p>
+          onCancel={cancelDelete} onConfirm={confirmDelete}>
+          <p><strong>{deleteTarget.title}</strong> du {formatWorkoutDate(deleteTarget.date)} et ses notes seront définitivement supprimées.</p>
         </WorkoutConfirmation>
       )}
       {discard&&(

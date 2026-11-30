@@ -40,7 +40,7 @@ function mutate(name: Mutation, source: Workout, storage: MemoryStorage): Workou
   switch (name) {
     case 'create': return createWorkout({ ...source, id: 'created' }, storage)
     case 'update': return updateWorkout({ ...source, title: 'Autre titre' }, source, storage)
-    case 'delete': return deleteWorkout(source.id, storage)
+    case 'delete': return deleteWorkout(source, storage)
     case 'notes': return updateWorkoutNotes(source.id, { during: 'Observation' }, storage, source.notes)
     case 'execution': return updateWorkoutSetExecution(source, 'block', 'set', { completed: true, reps: 3, loadKg: 57.5 }, storage)
     case 'complete': return completeWorkout(source, storage)

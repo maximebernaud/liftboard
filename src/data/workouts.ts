@@ -91,12 +91,35 @@ export function updateWorkout(workout: Workout, original: Workout, storage?: Wor
   return writeWorkouts(current.workouts.map((item) => item.id === workout.id ? { ...workout, status: latest.status, notes } : item), storage)
 }
 
-export function deleteWorkout(id: string, storage?: WorkoutStorage): WorkoutsResult {
-  if (!identifier(id)) return fail('Identifiant de séance invalide.')
+type DeleteWorkoutResult =
+  | Extract<WorkoutsResult, { ok: true }>
+  | { ok: false; reason: 'conflict' | 'missing' | 'forbidden'; error: string; workouts: Workout[] }
+  | { ok: false; reason: 'read' | 'write'; error: string }
+
+// La suppression engage tout le JSON conservé, y compris les métadonnées V1.
+// L'ordre des blocs et séries compte ; celui des propriétés d'un objet ne compte pas.
+function deletionVersion(workout: Workout): string {
+  return JSON.stringify(workout, (_key, value) => {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+  })
+}
+
+export function deleteWorkout(expected: Workout, storage?: WorkoutStorage): DeleteWorkoutResult {
   const current = loadWorkouts(storage)
-  if (!current.ok) return current
-  if (!current.workouts.some((item) => item.id === id)) return fail('Cette séance n’existe plus. Rechargez la liste.')
-  return writeWorkouts(current.workouts.filter((item) => item.id !== id), storage)
+  if (!current.ok) return { ...current, reason: 'read', error: `Suppression interrompue. ${current.error}` }
+  const { workouts } = current
+  if (!isWorkout(expected) || expected.status !== 'planned') {
+    return { ok: false, reason: 'forbidden', workouts, error: 'Seule une séance planifiée peut être supprimée.' }
+  }
+  const latest = workouts.find(item => item.id === expected.id)
+  if (!latest) return { ok: false, reason: 'missing', workouts, error: 'Cette séance a déjà été supprimée. La liste a été actualisée.' }
+  if (latest.status !== 'planned' || deletionVersion(latest) !== deletionVersion(expected)) {
+    const next = latest.status === 'completed' ? 'Retrouvez la séance terminée dans l’Historique.' : 'Ouvrez sa version actuelle dans Mes séances.'
+    return { ok: false, reason: 'conflict', workouts, error: `Cette séance a changé depuis l’ouverture de la confirmation. Aucune donnée n’a été supprimée. ${next}` }
+  }
+  const result = writeWorkouts(workouts.filter(item => item.id !== expected.id), storage)
+  return result.ok ? result : { ...result, reason: 'write' }
 }
 
 export function updateWorkoutNotes(id: string, patch: Partial<WorkoutNotes>, storage?: WorkoutStorage, originalNotes?: WorkoutNotes): WorkoutsResult {

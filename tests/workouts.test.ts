@@ -8,7 +8,7 @@ import {
   changeDraftMovement, createWorkoutDraft, createWorkoutExerciseDraft, getWorkoutSetLoad,
   updateDraftSet, validateWorkoutDraft, workoutToDraft,
 } from '../src/lib/workoutDraft.ts'
-import type { Workout, WorkoutDraft } from '../src/types/workout.ts'
+import type { AppWorkout, Workout, WorkoutDraft } from '../src/types/workout.ts'
 
 class MemoryStorage {
   data = new Map<string, string>()
@@ -112,9 +112,9 @@ describe('séances persistées', () => {
     const before = storage.getItem(workoutsStorageKey)
     assert.deepEqual(read(storage), [first, second]) // Annuler n'appelle aucune mutation.
     assert.equal(storage.getItem(workoutsStorageKey), before)
-    assert.equal(deleteWorkout(first.id, storage).ok, true)
+    assert.equal(deleteWorkout(first, storage).ok, true)
     assert.deepEqual(read(storage), [second])
-    assert.equal(deleteWorkout('absent', storage).ok, false)
+    assert.equal(deleteWorkout(first, storage).ok, false)
   })
 
   it('trie les dates décroissantes avec ordre stable à date égale sans muter la liste', () => {
@@ -190,6 +190,80 @@ describe('charges enregistrées', () => {
   })
 })
 
+describe('suppression de la version autorisée', () => {
+  const changes: [string, (item: Workout) => void][] = [
+    ['clôture', item => { item.status = 'completed' }],
+    ['titre', item => { item.title += ' B' }],
+    ['date', item => { item.date = '2026-12-01' }],
+    ['mouvement', item => { item.exercises[0].exerciseId = 'clean' }],
+    ['ordre des séries', item => { item.exercises[0].sets.reverse() }],
+    ['répétitions', item => { item.exercises[0].sets[0].reps++ }],
+    ['charge', item => { item.exercises[0].sets[0].load = null }],
+    ['performance', item => { item.exercises[0].sets[0].execution = { completed: true, reps: 2, loadKg: 55 } }],
+    ['note', item => { item.notes.during = 'Observation récente' }],
+    ['métadonnée historique', item => { Object.assign(item.exercises[0], { detail: 'Information conservée' }) }],
+  ]
+  for (const [label, change] of changes) {
+    it(`refuse sans écrire après modification : ${label}`, () => {
+      const storage = new MemoryStorage(), expected = workout(), latest = structuredClone(expected)
+      change(latest)
+      const raw = JSON.stringify([latest])
+      storage.data.set(workoutsStorageKey, raw)
+      const result = deleteWorkout(expected, storage)
+      assert.ok(!result.ok && result.reason === 'conflict')
+      assert.deepEqual(result.workouts, [latest])
+      assert.equal(storage.writes, 0)
+      assert.equal(storage.getItem(workoutsStorageKey), raw)
+    })
+  }
+
+  it('protège aussi une durée réalisée E2 sans changement de statut', () => {
+    const storage = new MemoryStorage(), expected: AppWorkout = workout()
+    const set = { schemaVersion: 2, kind: 'duration', id: 'chrono', durationSeconds: 60,
+      execution: { completed: true, durationSeconds: 55 } } as const
+    expected.exercises[0].sets.push(set)
+    const latest = structuredClone(expected)
+    latest.exercises[0].sets[2] = { ...set, execution: { ...set.execution, durationSeconds: 58 } }
+    storage.data.set(workoutsStorageKey, JSON.stringify([latest]))
+    const result = deleteWorkout(expected, storage)
+    assert.ok(!result.ok && result.reason === 'conflict')
+    assert.equal(storage.writes, 0)
+  })
+
+  it('accepte les clés réordonnées et les anciens résultats à zéro, préserve les autres séances relues', () => {
+    const storage = new MemoryStorage(), expected = workout(), other = workout()
+    expected.exercises[0].sets[0].execution = { completed: false, reps: 0, loadKg: null }
+    const { notes, ...fields } = expected
+    const reordered = { notes: { after: notes.after, during: notes.during, before: notes.before }, ...fields }
+    other.notes.after = 'Bilan actualisé ailleurs'
+    storage.data.set(workoutsStorageKey, JSON.stringify([other, reordered], null, 2))
+    assert.deepEqual(deleteWorkout(expected, storage), { ok: true, workouts: [other] })
+    assert.deepEqual(read(storage), [other])
+    assert.equal(storage.writes, 1)
+  })
+
+  it('distingue absence, interdiction, lecture et écriture refusées', () => {
+    const storage = new MemoryStorage(), expected = workout()
+    const missing = deleteWorkout(expected, storage)
+    assert.ok(!missing.ok && missing.reason === 'missing')
+    const completed = { ...expected, status: 'completed' as const }
+    storage.data.set(workoutsStorageKey, JSON.stringify([completed]))
+    const forbidden = deleteWorkout(completed, storage)
+    assert.ok(!forbidden.ok && forbidden.reason === 'forbidden')
+    storage.failRead = true
+    const unreadable = deleteWorkout(expected, storage)
+    assert.ok(!unreadable.ok && unreadable.reason === 'read')
+    storage.failRead = false
+    assert.deepEqual(read(storage), [completed])
+    storage.data.set(workoutsStorageKey, JSON.stringify([expected]))
+    storage.failWrite = true
+    const unwritable = deleteWorkout(expected, storage)
+    assert.ok(!unwritable.ok && unwritable.reason === 'write')
+    assert.deepEqual(read(storage), [expected])
+    assert.equal(storage.writes, 0)
+  })
+})
+
 describe('stockage protégé', () => {
   it('bloque toutes les écritures sur JSON malformé ou structure incompatible', () => {
     for (const raw of ['{', '{}', 'null', '[{}]', JSON.stringify([workout(), { id: 'x' }])]) {
@@ -198,7 +272,7 @@ describe('stockage protégé', () => {
       assert.equal(loadWorkouts(storage).ok, false)
       const item = workout()
       for (const result of [createWorkout(item, storage), updateWorkout(item, item, storage),
-        deleteWorkout(item.id, storage), updateWorkoutNote(item.id, 'during', 'Texte', storage)]) {
+        deleteWorkout(item, storage), updateWorkoutNote(item.id, 'during', 'Texte', storage)]) {
         assert.equal(result.ok, false)
       }
       assert.equal(storage.writes, 0)
@@ -222,7 +296,7 @@ describe('stockage protégé', () => {
     storage.quota = false
     assert.equal(createWorkout(item, storage).ok, true)
     storage.failWrite = true
-    assert.equal(deleteWorkout(item.id, storage).ok, false)
+    assert.equal(deleteWorkout(item, storage).ok, false)
     assert.deepEqual(read(storage), [item])
     assert.equal(updateWorkout({ ...item, title: 'Changement' }, item, storage).ok, false)
     assert.deepEqual(read(storage), [item])
@@ -234,7 +308,7 @@ describe('stockage protégé', () => {
     storage.data.set(recordsKey, 'records inchangés')
     createWorkout(item, storage)
     updateWorkoutNote(item.id, 'during', 'Note', storage)
-    deleteWorkout(item.id, storage)
+    assert.ok(deleteWorkout(read(storage)[0], storage).ok)
     assert.equal(storage.getItem(recordsKey), 'records inchangés')
   })
 })
@@ -298,7 +372,7 @@ describe('notes et éditions concurrentes', () => {
     updateWorkout({ ...item, title: 'Version actuelle' }, item, storage)
     updateWorkoutNote(item.id, 'after', 'Bilan', storage)
     assert.equal(read(storage)[0].title, 'Version actuelle')
-    deleteWorkout(item.id, storage)
+    assert.ok(deleteWorkout(read(storage)[0], storage).ok)
     assert.equal(updateWorkoutNote(item.id, 'during', 'Encore une note', storage).ok, false)
     assert.deepEqual(read(storage), [])
   })

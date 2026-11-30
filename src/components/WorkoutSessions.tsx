@@ -2,7 +2,7 @@ import { useEffect,useRef,useState,type ReactNode,type SubmitEvent } from 'react
 import { loadPersonalRecords, type RecordsLoadResult } from '../data/personalRecords'
 import { createWorkout,deleteWorkout,loadWorkouts,sortWorkouts,updateWorkout,type WorkoutsResult } from '../data/workouts'
 import { createWorkoutDraft } from '../lib/workoutDraft'
-import { duplicateAppWorkoutDraft,validateAppWorkoutDraft,workoutToAppDraft } from '../lib/workoutEditorDraft'
+import { duplicateAppWorkoutDraft,validateAppWorkoutDraft,workoutDraftNeedsRecords,workoutToAppDraft } from '../lib/workoutEditorDraft'
 import { hasWorkoutExecution } from '../lib/workoutExecution'
 import { formatWorkoutDate } from '../lib/workoutHistory'
 import type { AppWorkout as Workout,AppWorkoutDraft as WorkoutDraft } from '../types/workout'
@@ -186,7 +186,12 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
     event.preventDefault()
     if(!draft) return
     setShowErrors(true)
-    const validation=validateAppWorkoutDraft(draft,loadPersonalRecords().records)
+    const records=workoutDraftNeedsRecords(draft)? loadPersonalRecords().records:[]
+    if(records===null) {
+      setError('Impossible de lire vos records. La séance n’a pas été enregistrée. Vos modifications sont conservées dans l’éditeur. Réessayez.')
+      return
+    }
+    const validation=validateAppWorkoutDraft(draft,records)
     if(!validation.valid) {
       setError('Corrigez les champs indiqués avant d’enregistrer la séance.')
       requestAnimationFrame(() => editorForm.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())

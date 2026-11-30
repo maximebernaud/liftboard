@@ -92,6 +92,29 @@ export function changeAppMovement(draft: AppWorkoutDraft, blockId: string, exerc
     sets: block.sets.map((set) => set.savedLoad === undefined ? set : { ...set, savedLoad: undefined }) }))
 }
 
+function frozenPercentagePlan(e2: E2LoadDraft, intensityPct: number | null) {
+  const saved = e2.savedPlan
+  const sameRounding = saved && e2.rounding.mode === saved.rounding.mode && (e2.rounding.mode === 'exact' ||
+    (saved.rounding.mode !== 'exact' && e2.rounding.increment === saved.rounding.increment))
+  return saved && intensityPct === saved.intensityPct && sameRounding &&
+    JSON.stringify(e2.reference) === JSON.stringify(saved.reference) ? saved : undefined
+}
+
+function legacyLoadNeedsRecord(set: AppSetDraft, exerciseId: string): boolean {
+  return isRecordExerciseId(exerciseId) && getWorkoutSetLoad(set, undefined).status === 'missing-record'
+}
+
+export function workoutDraftNeedsRecords(draft: AppWorkoutDraft): boolean {
+  return draft.exercises.some(block => block.sets.some(set => {
+    if (set.kind === 'reps' || set.kind === 'duration') return false
+    const e2 = set.e2
+    if (!e2 || e2.method === 'legacy') return legacyLoadNeedsRecord(set, block.exerciseId)
+    if (e2.method !== 'percentage' || !e2.reference) return false
+    const intensity = parseWorkoutIntensityV2(e2.intensityInput)
+    return intensity !== null && !frozenPercentagePlan(e2, intensity)
+  }))
+}
+
 type LoadResolution = { valid: true; plan: LoadPlan | null } | { valid: false; errors: { intensity?: string; rounding?: string; reference?: string; load?: string } }
 export function resolveE2Load(e2: E2LoadDraft, records: PersonalRecord[] | null): LoadResolution {
   if (e2.method === 'none') return { valid: true, plan: null }
@@ -102,11 +125,8 @@ export function resolveE2Load(e2: E2LoadDraft, records: PersonalRecord[] | null)
   }
   const intensityPct = parseWorkoutIntensityV2(e2.intensityInput)
   if (intensityPct === null) return { valid: false, errors: { intensity: 'Saisissez une intensité de 1 à 300 %, avec une virgule ou un point.' } }
-  const saved = e2.savedPlan
-  const sameRounding = saved && e2.rounding.mode === saved.rounding.mode && (e2.rounding.mode === 'exact' ||
-    (saved.rounding.mode !== 'exact' && e2.rounding.increment === saved.rounding.increment))
-  if (saved && intensityPct === saved.intensityPct && sameRounding &&
-    JSON.stringify(e2.reference) === JSON.stringify(saved.reference)) return { valid: true, plan: structuredClone(saved) }
+  const saved = frozenPercentagePlan(e2, intensityPct)
+  if (saved) return { valid: true, plan: structuredClone(saved) }
   if (records === null) return { valid: false, errors: { reference: 'Records indisponibles. Relisez les Records avant un nouveau calcul.' } }
   if (!e2.reference) return { valid: false, errors: { reference: 'Choisissez explicitement un Record de référence, ou utilisez la charge libre.' } }
   const record = records.find((item) => item.exerciseId === e2.reference?.exerciseId)
@@ -161,6 +181,11 @@ export function validateAppWorkoutDraft(draft: AppWorkoutDraft, records: Persona
       return [{ schemaVersion: 2, kind: 'duration', id: set.id, durationSeconds }]
     }
     if (!set.e2 || set.e2.method === 'legacy') {
+      if (records === null && legacyLoadNeedsRecord(set, block.exerciseId)) {
+        valid = false
+        errors.blocks[block.id].fields[set.id] = { load: 'Records indisponibles. Le calcul est en attente.' }
+        return []
+      }
       const found = base.workout?.exercises.find((item) => item.id === block.id)?.sets.find((item) => item.id === set.id)
       return found ? [found] : []
     }

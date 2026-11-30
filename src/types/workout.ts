@@ -141,7 +141,8 @@ export type E2LoadDraft = {
   manualInput: string
   intensityInput: string
   rounding: WorkoutSetRounding
-  reference: ReferenceSnapshot | null
+  // Une copie garde le mouvement choisi même si son Record n'est plus disponible.
+  reference: (Omit<ReferenceSnapshot, 'oneRepMaxKg'> & { readonly oneRepMaxKg: number | null }) | null
   savedPlan?: Extract<LoadPlan, { method: 'percentage' }>
 }
 // Les branches inactives restent uniquement dans le formulaire React.

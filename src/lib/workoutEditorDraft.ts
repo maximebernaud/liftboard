@@ -1,7 +1,7 @@
 import { exercises, isRecordExerciseId } from '../data/exercises.ts'
 import type { PersonalRecord } from '../data/personalRecords.ts'
 import {
-  createWorkoutDraft, duplicateWorkoutSetDraft, getWorkoutSetLoad, parseRepetitions,
+  createWorkoutDraft, getWorkoutSetLoad, parseRepetitions,
   validateWorkoutDraft,
 } from './workoutDraft.ts'
 import { calculateWorkoutLoad, parseWorkoutIntensityV2 } from './workoutProgramming.ts'
@@ -55,14 +55,15 @@ export function duplicateAppSetDraft(set: AppSetDraft, records: PersonalRecord[]
   }
   const copy = structuredClone(set)
   copy.id = crypto.randomUUID()
-  if (!set.e2 || set.e2.method === 'legacy') {
-    delete copy.savedLoad
-    return { ...copy, ...duplicateWorkoutSetDraft(set) }
-  }
+  // Les deux méthodes peuvent conserver une charge figée, même masquées.
+  delete copy.savedLoad
   if (copy.e2) {
     delete copy.e2.savedPlan
-    const record = records.find((item) => item.exerciseId === copy.e2?.reference?.exerciseId)
-    if (record) copy.e2.reference = recordSnapshot(record)
+    const reference = copy.e2.reference
+    if (reference) {
+      const record = records.find((item) => item.exerciseId === reference.exerciseId)
+      copy.e2.reference = record ? recordSnapshot(record) : { ...reference, oneRepMaxKg: null }
+    }
   }
   return copy
 }
@@ -88,7 +89,7 @@ export function updateAppSet(draft: AppWorkoutDraft, blockId: string, setId: str
 
 export function changeAppMovement(draft: AppWorkoutDraft, blockId: string, exerciseId: AppExerciseDraft['exerciseId']): AppWorkoutDraft {
   return updateAppExercise(draft, blockId, (block) => block.exerciseId === exerciseId ? block : ({ ...block, exerciseId,
-    sets: block.sets.map((set) => set.e2 && set.e2.method !== 'legacy' ? set : { ...set, savedLoad: undefined }) }))
+    sets: block.sets.map((set) => set.savedLoad === undefined ? set : { ...set, savedLoad: undefined }) }))
 }
 
 type LoadResolution = { valid: true; plan: LoadPlan | null } | { valid: false; errors: { intensity?: string; rounding?: string; reference?: string; load?: string } }

@@ -58,7 +58,9 @@ export default function WorkoutLoadFields({ id, value, errors, storedRecords, sh
         </option>)}
       </select>
       <p id={`${id}-reference-hint`} className="record-hint">{value.reference
-        ? `Référence choisie : ${value.reference.exerciseName}, ${String(value.reference.oneRepMaxKg).replace('.', ',')} kg.${value.savedPlan ? ' Les charges enregistrées restent figées.' : ''}`
+        ? <>Référence choisie : {value.reference.exerciseName}{value.reference.oneRepMaxKg === null
+          ? ' · valeur du Record à renseigner.'
+          : `, ${String(value.reference.oneRepMaxKg).replace('.', ',')} kg.`}{value.savedPlan && ' Les charges enregistrées restent figées.'}</>
         : 'Aucune référence choisie automatiquement.'}</p>
       {errors?.reference && <p id={`${id}-reference-error`} className="record-error" role="alert">{errors.reference}</p>}
       {records === null ? <p className="record-error" role="alert">{storedRecords.error}</p>

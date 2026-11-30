@@ -385,7 +385,7 @@ function WorkoutEditor({ draft,storedRecords,onChange,onOpenRecords,showErrors=f
     if(blockId) {
       if(draft.exercises.some((block) => block.id===blockId&&block.exerciseId!==exerciseId)) {
         const block=draft.exercises.find((item) => item.id===blockId)
-        if(block?.sets.some((set) => (!set.e2||set.e2.method==='legacy')&&set.savedLoad!==undefined)) {
+        if(block?.sets.some((set) => set.savedLoad!==undefined)) {
           setPendingMovement({ blockId,exerciseId })
         } else onChange((current) => changeDraftMovement(current,blockId,exerciseId))
       }

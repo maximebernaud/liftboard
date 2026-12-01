@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
+  type PersonalRecord,
   type RecordMutation,
   type RecordsLoadResult,
 } from '../data/personalRecords'
@@ -26,6 +27,16 @@ function PersonalRecords({ isActive, storedRecords, onPersist, onReload, onPendi
   const [pendingExerciseId, setPendingExerciseId] = useState<Exercise['id'] | null>(null)
   const [picker, setPicker] = useState<{ openedByTouch: boolean } | null>(null)
   const [addedExerciseId, setAddedExerciseId] = useState<Exercise['id'] | null>(null)
+  const catalog = useRef<HTMLDivElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+  const focusAfterDeletion = useRef<HTMLButtonElement[] | null>(null)
+  useEffect(() => {
+    const candidates = focusAfterDeletion.current
+    focusAfterDeletion.current = null
+    if (!isActive || !candidates) return
+    const next = candidates.find(button => button.isConnected && !button.disabled) ?? addButton.current
+    next?.focus()
+  }, [storedRecords, isActive])
   useEffect(() => { onPendingChange(editingExerciseId !== null) }, [editingExerciseId, onPendingChange])
 
   useEffect(() => {
@@ -51,9 +62,20 @@ function PersonalRecords({ isActive, storedRecords, onPersist, onReload, onPendi
   const categoryOf = (exercise: Exercise) => 'category' in exercise ? exercise.category : 'Autres mouvements'
   const discardMessage = unsavedDraft && pendingExerciseId ? recordDiscardMessage(unsavedDraft, pendingExerciseId) : null
 
+  function deleteRecord(original: PersonalRecord) {
+    const error = onPersist({ exerciseId: original.exerciseId, original, oneRepMaxKg: null })
+    if (!error && !isRecordExerciseId(original.exerciseId)) {
+      // L'ordre du catalogue affiché tient compte du regroupement des cartes.
+      const buttons = Array.from(catalog.current?.querySelectorAll<HTMLButtonElement>('.record-actions button') ?? [])
+      const index = buttons.findIndex(button => button.closest('li')?.id === `record-${original.exerciseId}-row`)
+      focusAfterDeletion.current = index < 0 ? [] : [...buttons.slice(index + 1), ...buttons.slice(0, index).reverse()]
+    }
+    return error
+  }
+
   return (
     <>
-      <button className="record-button records-add-movement" type="button" disabled={records === null}
+      <button ref={addButton} className="record-button records-add-movement" type="button" disabled={records === null}
         aria-haspopup="dialog" onClick={(event) => {
           event.currentTarget.focus({ preventScroll: true })
           setPicker({ openedByTouch: isTouchActivation(event.nativeEvent) })
@@ -68,7 +90,7 @@ function PersonalRecords({ isActive, storedRecords, onPersist, onReload, onPendi
         </div>
       )}
       {(records !== null || editingExerciseId !== null) && (
-        <div className="records-catalog">
+        <div ref={catalog} className="records-catalog">
           {[...new Set(displayed.map(categoryOf))].map((category, index) => (
             <section className="records-group" key={category} aria-labelledby={`records-category-${index}`}>
               <div className="records-group-heading">
@@ -88,7 +110,7 @@ function PersonalRecords({ isActive, storedRecords, onPersist, onReload, onPendi
                       onStopEditing={() => { setEditingExerciseId(null); setUnsavedDraft(null); setAddedExerciseId(null) }}
                       onDirtyChange={setUnsavedDraft}
                       onSave={(oneRepMaxKg, original) => onPersist({ exerciseId: exercise.id, original, oneRepMaxKg })}
-                      onDelete={(original) => onPersist({ exerciseId: exercise.id, original, oneRepMaxKg: null })}
+                      onDelete={deleteRecord}
                     />
                   </li>
                 ))}

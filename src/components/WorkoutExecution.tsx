@@ -318,6 +318,7 @@ export default function WorkoutExecution({ initialWorkout, latest, active, edita
         <p className="record-hint">Confirmez uniquement les séries réellement effectuées.</p>
       </div>
       <div className="workout-tracking-navigation">
+        {editable && <button className="record-button" type="button" onClick={onList}>Retour aux séances</button>}
         <button className="record-button workout-back" type="button" onClick={onBack}><span aria-hidden="true">←</span> Retour à la séance</button>
         <button className="record-button workout-notes-link" type="button" disabled={!editable} onClick={onNotes}>Notes de séance</button>
       </div>
@@ -368,7 +369,6 @@ export default function WorkoutExecution({ initialWorkout, latest, active, edita
           }}>Terminer la séance</button>
           {completionError && !completing && <p className="record-error" role="alert">{completionError}</p>}
         </section>
-        <button className="record-button" type="button" onClick={onList}>Retour aux séances</button>
       </fieldset>
       {completing && editable && <WorkoutConfirmation title="Terminer cette séance ?" confirmLabel="Terminer la séance" destructive={false}
         error={completionError} onCancel={() => { setCompleting(null); setCompletionError(null) }} onConfirm={() => {

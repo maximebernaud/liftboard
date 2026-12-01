@@ -80,6 +80,8 @@ type ExerciseBlockProps={
   showErrors: boolean
 }
 
+const historicalMethodUnavailable='La programmation historique n’est pas disponible pour ce mouvement.'
+
 function ExerciseBlock({ block,number,errors,storedRecords,onChange,onRemove,onOpenRecords,onChooseMovement,initiallyExpanded,showErrors }: ExerciseBlockProps) {
   const addSetButton=useRef<HTMLButtonElement>(null)
   const revealAddedSet=useRef<string|null>(null)
@@ -138,10 +140,12 @@ function ExerciseBlock({ block,number,errors,storedRecords,onChange,onRemove,onO
 
         {hasLoadedSets&&<div className="workout-record-context">
           {hasLegacySets? <>
-          {!recordSupported? (
-            <p>Aucun Record disponible pour ce mouvement. La charge prévue reste non calculée ; la séance peut être enregistrée.</p>
-          ):storedRecords.records===null? (
-            <p className="record-error">Records indisponibles. Le calcul est en attente.</p>
+          {storedRecords.records===null? (
+            <p className="record-error">Records indisponibles. {storedRecords.error}</p>
+          ):!recordSupported? (
+            <p>{historicalMethodUnavailable} {record
+              ? 'Utilisez la méthode « % du 1RM » pour exploiter votre record.'
+              : 'Utilisez la méthode « % du 1RM » avec un record de référence disponible.'}</p>
           ):record? (
             <p>Record actuel (1RM) : <strong>{record.oneRepMaxKg.toString().replace('.',',')} kg</strong></p>
           ):(
@@ -176,10 +180,10 @@ function ExerciseBlock({ block,number,errors,storedRecords,onChange,onRemove,onO
           const expanded=expandedSetId===set.id||needsCorrection
           const loadMessage=set.savedLoad===null
             ? 'Charge non enregistrée'
-            :!recordSupported
-              ? 'Aucun Record disponible pour ce mouvement'
             :storedRecords.records===null
               ? 'Records indisponibles'
+            :!recordSupported
+              ? historicalMethodUnavailable
               :load.status==='missing-record'
                 ? 'Record à renseigner'
                 :load.status==='invalid-input'

@@ -132,6 +132,8 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
     else leave()
   }
 
+  const returnToSessions=() => leaveTracking('list')
+
   function duplicateWorkout(id: string) {
     guardDraft(() => {
       const current=loadWorkouts()
@@ -255,7 +257,7 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
           <h1 id="workout-page-title">Séance indisponible pour le suivi</h1>
           <p className="record-error" role="alert">{!stored.ok? stored.error:latest? 'Cette séance a été terminée ailleurs. Consultez-la dans l’Historique.':'Cette séance a été supprimée ailleurs.'} {pendingExecution&&'Votre saisie reste en mémoire. Pour l’abandonner, revenez aux séances.'}</p>
           {!stored.ok&&<button className="record-button" type="button" onClick={() => setStored(loadWorkouts())}>Réessayer la lecture</button>}
-          <button className="record-button" type="button" onClick={() => leaveTracking('list')}>Retour aux séances</button>
+          <button className="record-button" type="button" onClick={returnToSessions}>Retour aux séances</button>
         </>
       )}
       {selected&&(view==='tracking'||(view==='notes'&&notesReturn==='tracking'))&&(
@@ -269,10 +271,11 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
               setSelected(null)
               changeView('list')
               onCompleted(result,selected.id)
-            }} onBack={() => leaveTracking('detail')} onList={() => leaveTracking('list')}
+            }} onBack={() => leaveTracking('detail')} onList={returnToSessions}
             onNotes={() => { setNotesReturn('tracking'); changeView('notes') }} />
         </div>
       )}
+      {selected&&view==='tracking'&&<button className="record-button workout-tracking-return" type="button" onClick={returnToSessions}>Retour aux séances</button>}
       {!unavailable&&view!=='tracking'&&(view==='editor'&&draft? (
         <>
           <div className="page-heading forge-heading workout-heading">

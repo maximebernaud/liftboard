@@ -503,7 +503,8 @@
 }
 
 @media (max-width: 959px) {
-  .workout-execution-content :is(input, button) {
+  .workout-execution-content :is(input, button),
+  .workout-tracking-return {
     /* La barre basse grandit quand ses libellés agrandis passent sur deux lignes. */
     scroll-margin-block-end: calc(max(var(--lb-mobile-nav-height), calc(3 * var(--lb-leading-sm) + var(--lb-space-3))) + env(safe-area-inset-bottom, 0px) + var(--lb-space-4));
   }

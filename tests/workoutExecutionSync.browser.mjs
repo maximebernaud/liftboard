@@ -6,7 +6,7 @@ import { startBrowser } from './helpers/browser.mjs'
 const key = 'liftboard.workouts.v1'
 const fixture = {
   id: 'suivi', title: 'Technique', date: '2026-11-30', status: 'planned',
-  notes: { before: 'Consigne', during: '', after: '' },
+  notes: { before: 'Consigne', during: 'Technique', after: 'Récupération' },
   exercises: [{ id: 'bloc', exerciseId: 'back-squat', sets: [75, 80].map((loadKg, i) => ({
     schemaVersion: 2, kind: 'load-reps', id: 's' + (i + 1), reps: 3, loading: { method: 'manual', loadKg },
   })) }],
@@ -91,6 +91,39 @@ async function edit(tab, value) {
 async function peerSave(value) {
   await edit('B', value)
   await click('B', 'Enregistrer la correction', form)
+}
+async function leaveByButton(index, dirty) {
+  const before = await persisted()
+  const counts = await writes()
+  const buttons = await a.call(index => {
+    const buttons = [...document.querySelectorAll('.workout-sessions button')].filter(el =>
+      el.getClientRects().length && el.textContent.trim() === 'Retour aux séances')
+    window.returnButton = buttons[index]
+    return buttons.map(el => el.matches(':enabled'))
+  }, index)
+  console.log('Retour haut/bas activables', buttons, 'bouton testé', index + 1)
+  assert.deepEqual(buttons, [true, true])
+  await a.call(() => window.returnButton.focus())
+  await a.key('Tab', 9, 8)
+  assert.ok(await a.call(() => document.activeElement !== window.returnButton))
+  await a.key('Tab', 9)
+  assert.ok(await a.call(() => document.activeElement === window.returnButton &&
+    window.returnButton.matches(':focus-visible') && getComputedStyle(window.returnButton).outlineStyle !== 'none' &&
+    document.documentElement.scrollWidth <= innerWidth))
+  await a.key('Enter', 13)
+  if (dirty) {
+    assert.equal(await a.evaluate('document.querySelector("dialog[open] h3").textContent'), 'Quitter sans enregistrer ?')
+    assert.equal(await a.evaluate('document.activeElement.textContent'), 'Annuler')
+    await a.key('Enter', 13)
+    assert.equal(await localValue(), '77,')
+    assert.ok(await a.call(() => document.activeElement === window.returnButton))
+    await a.key('Enter', 13)
+    await a.click('Abandonner la saisie', 'dialog[open]')
+  }
+  assert.equal(await a.evaluate('document.querySelector("#workout-page-title").textContent'), 'Mes séances')
+  assert.equal(await a.evaluate('document.querySelector("dialog[open]") === null'), true)
+  assert.deepEqual(await writes(), counts)
+  assert.deepEqual(await persisted(), before)
 }
 async function delayEvents(block) {
   await a.call(block => { window.holdWorkoutEvents = block; window.heldEvents = 0 }, block)
@@ -248,14 +281,44 @@ try {
   assert.equal(terminal[0].status, 'completed')
   assert.equal(await localValue(), '77,')
   assert.ok(await a.call(sel => document.querySelector(sel).matches(':disabled'), loadField))
-  await click('A', 'Retour aux séances')
-  await click('A', 'Annuler', 'dialog[open]')
-  assert.equal(await localValue(), '77,')
-  await click('A', 'Retour aux séances')
-  await click('A', 'Abandonner la saisie', 'dialog[open]')
+  await leaveByButton(0, true)
   assert.deepEqual(await writes(), [0, 2])
   assert.deepEqual(await persisted(), terminal)
   console.log('OK — clôture distante, brouillon lisible, sortie explicitement confirmée ; écritures 0/2')
+
+  await seed()
+  await a.viewport(390, 844)
+  await click('A', 'Confirmer tel que prévu : série 1')
+  await click('B', 'Confirmer tel que prévu : série 2')
+  await edit('A', '77,')
+  await click('B', 'Terminer la séance')
+  await click('B', 'Terminer la séance', 'dialog[open]')
+  await wait(() => a.call(() => document.querySelector('.workout-sessions').innerText.includes('terminée ailleurs')), 'clôture dans B')
+  assert.equal(await localValue(), '77,')
+  assert.ok(await a.call(() => [...document.querySelectorAll('.workout-execution-content input, .workout-execution-content button')]
+    .filter(el => el.textContent.trim() !== 'Retour aux séances').every(el => el.matches(':disabled'))))
+  assert.deepEqual((await persisted())[0].exercises[0].sets.map(s => s.execution), [
+    { completed: true, reps: 3, loadKg: 75 }, { completed: true, reps: 3, loadKg: 80 },
+  ])
+  assert.deepEqual((await persisted())[0].notes, fixture.notes)
+  await leaveByButton(1, true)
+  assert.deepEqual(await writes(), [1, 2])
+  console.log('OK — clôture distante, retour inférieur à 390 px, notes et 75/80 kg intacts ; sortie 0/0')
+  await a.viewport(1280)
+
+  for (const index of [0, 1]) {
+    for (const mode of ['direct', 'brouillon', 'clôture sans brouillon']) {
+      await completedFixture()
+      if (mode === 'brouillon') await edit('A', '77,')
+      if (mode === 'clôture sans brouillon') {
+        await click('B', 'Terminer la séance')
+        await click('B', 'Terminer la séance', 'dialog[open]')
+        await wait(() => a.call(() => document.querySelector('.workout-sessions').innerText.includes('terminée ailleurs')), mode)
+      }
+      await leaveByButton(index, mode === 'brouillon')
+      console.log('OK — retour ' + (index === 0 ? 'supérieur' : 'inférieur') + ', ' + mode + ' ; sortie 0/0')
+    }
+  }
 
   await completedFixture()
   await click('A', 'Modifier la série 1')
@@ -289,8 +352,7 @@ try {
   assert.equal(await localValue(), '77,')
   assert.ok(await a.call(sel => document.querySelector(sel).matches(':disabled'), loadField))
   assert.deepEqual(await persisted(), [])
-  await click('A', 'Retour aux séances')
-  await click('A', 'Abandonner la saisie', 'dialog[open]')
+  await leaveByButton(1, true)
   assert.deepEqual(await writes(), [0, 1])
   console.log('OK — suppression depuis le détail, brouillon préservé et aucune recréation ; écritures 0/1')
 

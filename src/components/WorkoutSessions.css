@@ -692,7 +692,8 @@
   background: transparent;
 }
 
-.workout-sessions-forge .workout-execution-content > .record-button {
+.workout-sessions-forge .workout-tracking-return {
+  margin-top: var(--lb-space-4);
   justify-self: start;
   border-color: transparent;
   color: var(--lb-color-text-muted);

@@ -203,7 +203,7 @@ try {
     assert.match((await blocks())[0].name, /Power Snatch/)
     assert.equal(await evaluate('document.activeElement.id.endsWith("-reps")'), true)
     assert.equal(await evaluate('document.querySelectorAll(".workout-record-context button").length'), 0)
-    assert.match(await evaluate('document.querySelector(".workout-record-context").textContent'), /Aucun Record disponible/)
+    assert.match(await evaluate('document.querySelector(".workout-record-context").textContent'), /programmation historique n’est pas disponible.*avec un record de référence disponible/)
     await enter('.workout-exercise input[id$=reps]', '3')
     await enter('.workout-exercise input[id$=intensity]', '75')
     assert.equal(await evaluate('document.querySelector(".workout-load strong").textContent'), '—')

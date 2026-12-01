@@ -1900,7 +1900,7 @@ try {
     for (const width of [320, 393, 430, 768, 1440]) {
       await viewport(width, 'tracking-complete', width === 393)
       const bottom = await evaluate(`(() => {
-        const button = [...document.querySelectorAll('.workout-sessions button')].find(button => button.textContent === 'Retour aux séances')
+        const button = [...document.querySelectorAll('.workout-sessions button')].findLast(button => button.textContent === 'Retour aux séances')
         button.scrollIntoView({block: 'end'})
         const box = button.getBoundingClientRect()
         return { top: box.top, bottom: box.bottom, height: innerHeight }

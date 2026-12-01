@@ -58,7 +58,8 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
   const heading=useRef<HTMLHeadingElement>(null)
   const editorForm=useRef<HTMLFormElement>(null)
   const focusOnViewChange=useRef(false)
-  const editable=stored.ok&&stored.workouts.some((item) => item.id===selected?.id&&item.status==='planned')
+  const latest=stored.ok? stored.workouts.find(item => item.id===selected?.id)??null:undefined
+  const editable=latest?.status==='planned'
   const unavailable=selected&&!editable&&(view==='tracking'||view==='detail')
   const trackingId=editable&&(view==='tracking'||(view==='notes'&&notesReturn==='tracking'))? selected?.id??null:null
 
@@ -249,9 +250,17 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
 
   return (
     <div className="workout-sessions workout-sessions-forge">
+      {unavailable&&(
+        <>
+          <h1 id="workout-page-title">Séance indisponible pour le suivi</h1>
+          <p className="record-error" role="alert">{!stored.ok? stored.error:latest? 'Cette séance a été terminée ailleurs. Consultez-la dans l’Historique.':'Cette séance a été supprimée ailleurs.'} {pendingExecution&&'Votre saisie reste en mémoire. Pour l’abandonner, revenez aux séances.'}</p>
+          {!stored.ok&&<button className="record-button" type="button" onClick={() => setStored(loadWorkouts())}>Réessayer la lecture</button>}
+          <button className="record-button" type="button" onClick={() => leaveTracking('list')}>Retour aux séances</button>
+        </>
+      )}
       {selected&&(view==='tracking'||(view==='notes'&&notesReturn==='tracking'))&&(
-        <div hidden={view!=='tracking'||!editable}>
-          <WorkoutExecution key={selected.id} initialWorkout={selected} active={view==='tracking'&&editable} editable={editable} onPendingChange={setPendingExecution}
+        <div hidden={view!=='tracking'||(!editable&&!pendingExecution&&stored.ok)}>
+          <WorkoutExecution key={selected.id} initialWorkout={selected} latest={latest} active={view==='tracking'&&editable} editable={editable} onPendingChange={setPendingExecution}
             onSaved={(result) => {
               setStored(result)
               setSelected(result.workouts.find((item) => item.id===selected.id)??selected)
@@ -264,13 +273,7 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
             onNotes={() => { setNotesReturn('tracking'); changeView('notes') }} />
         </div>
       )}
-      {unavailable? (
-        <>
-          <h1 id="workout-page-title">Séance indisponible pour le suivi</h1>
-          <p className="record-error" role="alert">{!stored.ok? stored.error:'Cette séance a été terminée ou supprimée ailleurs. Le suivi est bloqué. Consultez la liste actuelle ou l’Historique. Les saisies en cours restent en mémoire jusqu’à votre départ du suivi.'}</p>
-          <button className="record-button" type="button" onClick={() => leaveTracking('list')}>Retour aux séances</button>
-        </>
-      ):view==='tracking'? null:view==='editor'&&draft? (
+      {!unavailable&&view!=='tracking'&&(view==='editor'&&draft? (
         <>
           <div className="page-heading forge-heading workout-heading">
             <p className="forge-kicker">Programmation / Édition</p>
@@ -372,7 +375,7 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
           <p className="records-storage-note workout-list-storage">Séances et notes enregistrées uniquement dans ce navigateur, sur cet appareil.</p>
           {backupPanel}
         </>
-      )}
+      ))}
       {deleteTarget&&(
         <WorkoutConfirmation title="Supprimer cette séance ?" confirmLabel="Supprimer la séance" error={deleteError}
           onCancel={cancelDelete} onConfirm={confirmDelete}>

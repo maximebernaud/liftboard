@@ -326,21 +326,23 @@ describe('écritures ciblées et protection des données', () => {
     assert.deepEqual(read(storage)[0].exercises, current[0].exercises)
   })
 
-  it('refuse un conflit sur la même série et accepte une répétition identique sans perdre de données', () => {
+  it('refuse toute tentative obsolète, même identique, et accepte une confirmation fondée sur une référence actuelle', () => {
     const source = fixture(), storage = new MemoryStorage()
     createWorkout(source, storage)
     save(source, performed, storage)
     const before = storage.getItem(workoutsStorageKey)
+    const writes = storage.writes
     assert.equal(save(source, { ...performed, loadKg: 90 }, storage).ok, false)
+    assert.equal(save(source, performed, storage).ok, false)
+    assert.equal(storage.writes, writes)
     assert.equal(storage.getItem(workoutsStorageKey), before)
-    assert.equal(save(source, performed, storage).ok, true)
+    assert.equal(save(read(storage)[0], performed, storage).ok, true)
   })
 
-  it('refuse une programmation obsolète : séries, mouvement, ordre ou charges changés', () => {
+  it('refuse une cible retirée, un mouvement remplacé ou une charge modifiée', () => {
     for (const change of [
-      (item: Workout) => { item.exercises[0].sets.pop() },
+      (item: Workout) => { item.exercises[0].sets.shift() },
       (item: Workout) => { item.exercises[0].exerciseId = 'clean-and-jerk' },
-      (item: Workout) => { item.exercises.reverse() },
       (item: Workout) => { item.exercises[0].sets[0].load = { exactKg: 90, selectedKg: 90 } },
     ]) {
       const source = fixture(), changed = structuredClone(source), storage = new MemoryStorage()
@@ -350,6 +352,18 @@ describe('écritures ciblées et protection des données', () => {
       assert.equal(save(source, performed, storage).ok, false)
       assert.deepEqual(read(storage), [changed])
     }
+  })
+
+  it('retrouve la série par identifiants après réordre et retrait d’une autre série', () => {
+    const source = fixture(), changed = structuredClone(source), storage = new MemoryStorage()
+    createWorkout(source, storage)
+    changed.exercises[0].sets.pop()
+    changed.exercises[0].sets.reverse()
+    changed.exercises.reverse()
+    assert.ok(updateWorkout(changed, source, storage).ok)
+    assert.ok(save(source, performed, storage).ok)
+    changed.exercises[1].sets[1].execution = performed
+    assert.deepEqual(read(storage), [changed])
   })
 
   it('refuse une cible absente ou supprimée sans la restaurer', () => {

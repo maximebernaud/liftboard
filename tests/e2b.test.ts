@@ -234,7 +234,8 @@ describe('suivi, historique et concurrence E2-B', () => {
       }
       assert.ok(updateWorkout(changed, original, storage).ok)
       const raw = storage.getItem(workoutsStorageKey)
-      assert.equal(updateWorkoutSetExecution(original, original.exercises[0].id, set.id, { completed: true, reps: 3, loadKg: 110 }, storage).ok, false)
+      const target = change === 'manual' ? changed.exercises[0].sets[1] : set
+      assert.equal(updateWorkoutSetExecution(original, original.exercises[0].id, target.id, { completed: true, reps: 3, loadKg: 110 }, storage).ok, false)
       assert.equal(storage.getItem(workoutsStorageKey), raw)
     })
   }

@@ -48,6 +48,7 @@ function App() {
 
   useEffect(() => {
     function refreshStoredData(event: StorageEvent) {
+      if (event.storageArea && event.storageArea !== window.localStorage) return
       if (event.key === workoutsStorageKey || event.key === null) setStoredWorkouts(loadWorkouts())
       if (event.key === recordsStorageKey || event.key === null) setStoredRecords(loadPersonalRecords())
     }

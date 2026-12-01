@@ -456,7 +456,8 @@ try {
       }, mode)
       const selector = `${executionRow(1)} input[id$="-${key}"]`
       await enter(selector, '11')
-      assert.match(await text('.workout-notes-error'), /Non enregistré/)
+      assert.match(await text('.workout-notes-error'), mode === 'throw' ? /Non enregistré/ :
+        mode === 'read-fails' ? /écriture a été effectuée.*vérification est impossible/ : /enregistrement.*pas pu être confirmé/)
       assert.equal(await value(selector), '11')
       assert.match(await text('.workout-execution-progress'), /0 \/ 1/)
       await call(() => { Storage.prototype.getItem = window.e2cGet; Storage.prototype.setItem = window.e2cSet })

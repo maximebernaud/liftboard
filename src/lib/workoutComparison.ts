@@ -46,6 +46,21 @@ function setProgram(set: StoredWorkoutSet): unknown[] {
   return [2, set.kind, set.id, set.reps, loading]
 }
 
+export function findWorkoutSet(workout: StoredWorkout | null, blockId: string, setId: string) {
+  return workout?.exercises.find(block => block.id === blockId)?.sets.find(set => set.id === setId)
+}
+
+/** Une action de suivi dépend du mouvement et de sa série, indépendamment de leur position. */
+export function sameExecutionTarget(base: StoredWorkout, current: StoredWorkout | null, blockId: string, setId: string): boolean {
+  if (!current || base.id !== current.id || base.status !== 'planned' || current.status !== 'planned') return false
+  const before = base.exercises.find(block => block.id === blockId)
+  const after = current.exercises.find(block => block.id === blockId)
+  const left = before?.sets.find(set => set.id === setId)
+  const right = after?.sets.find(set => set.id === setId)
+  return Boolean(left && right && before?.exerciseId === after?.exerciseId &&
+    sameStoredSetExecution(left, right) && JSON.stringify(setProgram(left)) === JSON.stringify(setProgram(right)))
+}
+
 /** Même signature que V1 pour une séance historique ; aucune note ni performance. */
 export function storedWorkoutProgramSignature(workout: StoredWorkout): string {
   return JSON.stringify([

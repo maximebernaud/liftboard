@@ -1,13 +1,13 @@
 import { isAppWorkout } from '../lib/workoutSchema.ts'
 import { hasWorkoutExecution } from '../lib/workoutExecution.ts'
 import { withSetExecution } from '../lib/workoutSetExecution.ts'
-import { storedWorkoutProgramSignature as workoutProgramSignature, sameStoredSetExecution } from '../lib/workoutComparison.ts'
+import { findWorkoutSet, sameExecutionTarget, storedWorkoutProgramSignature as workoutProgramSignature, sameStoredSetExecution } from '../lib/workoutComparison.ts'
 import { workoutCompletionError } from '../lib/workoutHistory.ts'
 import type { AppWorkout as Workout, AppSetExecution, WorkoutNotes, WorkoutNoteCategory } from '../types/workout.ts'
 
 export const workoutsStorageKey = 'liftboard.workouts.v1'
 export type WorkoutStorage = Pick<Storage, 'getItem' | 'setItem'>
-export type WorkoutsResult = { ok: true; workouts: Workout[] } | { ok: false; error: string }
+export type WorkoutsResult = { ok: true; workouts: Workout[] } | { ok: false; error: string; verificationFailed?: true }
 
 const invalidData = 'Les séances stockées sont illisibles ou incompatibles. Elles sont conservées ; les écritures sont bloquées pour les protéger.'
 const conflict = 'Cette séance a changé depuis son ouverture. Vos saisies sont conservées. Revenez aux séances puis rouvrez la version actuelle avant de modifier à nouveau.'
@@ -48,11 +48,11 @@ function writeWorkouts(workouts: Workout[], storage?: WorkoutStorage): WorkoutsR
     target.setItem(workoutsStorageKey, serialized)
     verifying = true
     if (target.getItem(workoutsStorageKey) !== serialized) {
-      return fail('L’enregistrement des séances n’a pas pu être confirmé. Vos saisies restent en mémoire. Vérifiez les données persistées avant de réessayer.')
+      return { ok: false, verificationFailed: true, error: 'L’enregistrement des séances n’a pas pu être confirmé. Vos saisies restent en mémoire. Vérifiez les données persistées avant de réessayer.' }
     }
     return { ok: true, workouts }
   } catch (error) {
-    if (verifying) return fail('L’écriture a été effectuée, mais sa vérification est impossible. Vos saisies restent en mémoire ; l’état persistant doit être vérifié avant de réessayer.')
+    if (verifying) return { ok: false, verificationFailed: true, error: 'L’écriture a été effectuée, mais sa vérification est impossible. Vos saisies restent en mémoire ; l’état persistant doit être vérifié avant de réessayer.' }
     return fail(error instanceof Error && error.name === 'QuotaExceededError'
       ? 'Stockage local plein. Aucune modification enregistrée. Vos saisies restent en mémoire ; libérez de l’espace puis réessayez.'
       : 'Impossible d’écrire dans le stockage local. Aucune modification enregistrée. Vos saisies restent en mémoire ; réessayez.')
@@ -150,23 +150,19 @@ export function updateWorkoutSetExecution(
   setId: string,
   execution: AppSetExecution,
   storage?: WorkoutStorage,
-): WorkoutsResult {
+): WorkoutsResult | { ok: false; error: string; workouts: Workout[] } {
   if (!isWorkout(original) || !identifier(blockId) || !identifier(setId)) {
     return fail('Résultat invalide. Aucune modification enregistrée.')
   }
   const current = loadWorkouts(storage)
   if (!current.ok) return current
   const latest = current.workouts.find((item) => item.id === original.id)
-  if (!latest) return fail('Cette séance n’existe plus. Les résultats restent uniquement en mémoire.')
-  if (latest.status !== 'planned' || workoutProgramSignature(latest) !== workoutProgramSignature(original)) return fail(conflict)
-  const previousSet = original.exercises.find((block) => block.id === blockId)?.sets.find((set) => set.id === setId)
-  const latestSet = latest.exercises.find((block) => block.id === blockId)?.sets.find((set) => set.id === setId)
-  if (!previousSet || !latestSet) return fail('Cette série n’existe plus. Vos saisies restent en mémoire.')
+  const latestSet = findWorkoutSet(latest ?? null, blockId, setId)
+  if (!latest || !latestSet || !sameExecutionTarget(original, latest, blockId, setId)) {
+    return { ok: false, workouts: current.workouts, error: 'Les résultats ou la programmation de cette série ont changé ailleurs. L’action a été refusée.' }
+  }
   const candidate = withSetExecution(latestSet, execution)
   if (!candidate) return fail('Résultat invalide : renseignez uniquement les valeurs du type de suivi, strictement positives et dans les limites numériques sûres. Aucune modification enregistrée.')
-  if (!sameStoredSetExecution(latestSet, previousSet) && !sameStoredSetExecution(latestSet, candidate)) {
-    return fail('Les résultats de cette série ont changé ailleurs. Vos saisies restent en mémoire. Revenez à la séance puis rouvrez le suivi pour consulter la version enregistrée avant de corriger.')
-  }
   const updated: Workout = {
     ...latest,
     exercises: latest.exercises.map((block) => block.id !== blockId ? block : ({

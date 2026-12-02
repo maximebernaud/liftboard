@@ -92,7 +92,6 @@ export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, 
               <span className="exercise-picker-name">{exercise.name}{currentExerciseId === exercise.id && <span className="exercise-picker-current"> · Actuel</span>}</span>
               <span className="exercise-picker-meta">{exerciseFamilies.find((item) => item.id === exercise.family)?.name}<span> · {exercise.tags[0]}</span></span>
             </span>
-            <span className="exercise-picker-arrow" aria-hidden="true">↗</span>
           </button>
           <button className="exercise-picker-favorite" type="button" data-favorite-id={exercise.id}
             aria-label={`${favorite ? 'Retirer' : 'Ajouter'} ${exercise.name} ${favorite ? 'des' : 'aux'} favoris`}

@@ -158,7 +158,7 @@ function ExerciseCard({
       <div className="record-actions">
         <button
           ref={editButton}
-          className="record-button"
+          className={record && !isEditing ? 'record-button record-button-edit' : 'record-button'}
           type="button"
           disabled={storageUnavailable && !isEditing}
           aria-label={`${isEditing ? 'Reprendre la saisie' : record ? 'Modifier le record' : 'Ajouter un record'} : ${name}`}

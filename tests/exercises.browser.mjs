@@ -91,14 +91,22 @@ async function inspectLayout(width) {
     const dialog = document.querySelector('.exercise-picker')
     const box = dialog.getBoundingClientRect()
     const visible = [...dialog.querySelectorAll('*')].filter(element => element.getClientRects().length)
+    const choices = [...dialog.querySelectorAll('.exercise-picker-choice')]
+    const rowsAligned = choices.every(choice => {
+      const box = choice.getBoundingClientRect()
+      const star = choice.nextElementSibling.getBoundingClientRect()
+      return !choice.textContent.includes('↗') && box.right <= star.left &&
+        Math.abs(box.top + box.height / 2 - star.top - star.height / 2) <= 1
+    })
     const small = visible.filter(element => element.matches('button,input,select')).filter(element => { const rect = element.getBoundingClientRect(); return rect.width < 43.5 || rect.height < 43.5 }).map(element => element.textContent || element.id)
     const clipped = visible.filter(element => element.matches('button,label,h2,h3,p') && element.clientWidth && element.scrollWidth > element.clientWidth + 2).map(element => element.textContent)
     const scroll = dialog.querySelector('.exercise-picker-scroll')
-    return { left: box.left, right: box.right, viewportOverflow: document.documentElement.scrollWidth > innerWidth, horizontalOverflow: dialog.scrollWidth > dialog.clientWidth, small, clipped, scrollable: scroll.scrollHeight > scroll.clientHeight, scrollHeight: scroll.clientHeight }
+    return { left: box.left, right: box.right, rowsAligned, viewportOverflow: document.documentElement.scrollWidth > innerWidth, horizontalOverflow: dialog.scrollWidth > dialog.clientWidth, small, clipped, scrollable: scroll.scrollHeight > scroll.clientHeight, scrollHeight: scroll.clientHeight }
   })
   assert.ok(layout.left >= 0 && layout.right <= width + 1, JSON.stringify(layout))
   assert.equal(layout.viewportOverflow, false)
   assert.equal(layout.horizontalOverflow, false)
+  assert.ok(layout.rowsAligned)
   assert.deepEqual(layout.small, [])
   assert.deepEqual(layout.clipped, [])
   return layout
@@ -348,7 +356,7 @@ try {
   await seed([], '["power-snatch"]')
   await click('+ Nouvelle séance')
   await click('+ Ajouter un exercice')
-  for (const width of [320, 375, 412, 768, 1024, 1440]) {
+  for (const width of [320, 375, 390, 412, 768, 1024, 1440]) {
     await viewport(width)
     for (const scale of [1, 2]) await check(`Sélecteur ${width} px, texte ${scale * 100} % : largeur, contrôles, défilement et focus`, async () => {
       await scaleText(scale)

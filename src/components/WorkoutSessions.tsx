@@ -61,6 +61,7 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
   const latest=stored.ok? stored.workouts.find(item => item.id===selected?.id)??null:undefined
   const editable=latest?.status==='planned'
   const unavailable=selected&&!editable&&(view==='tracking'||view==='detail')
+  const trackingVisible=view==='tracking'&&(editable||pendingExecution||!stored.ok)
   const trackingId=editable&&(view==='tracking'||(view==='notes'&&notesReturn==='tracking'))? selected?.id??null:null
 
   useEffect(() => { onTrackingChange(trackingId) },[onTrackingChange,trackingId])
@@ -250,19 +251,24 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
     closeDeleteToList()
   }
 
+  const unavailableReturn=unavailable&&(
+    <button className="record-button" type="button" onClick={returnToSessions}>Retour aux séances</button>
+  )
+
   return (
     <div className="workout-sessions workout-sessions-forge">
       {unavailable&&(
         <>
-          <h1 id="workout-page-title">Séance indisponible pour le suivi</h1>
+          <h1 id="workout-page-title" className={view==='tracking'? 'workout-tracking-unavailable-title':undefined}>Séance indisponible pour le suivi</h1>
           <p className="record-error" role="alert">{!stored.ok? stored.error:latest? 'Cette séance a été terminée ailleurs. Consultez-la dans l’Historique.':'Cette séance a été supprimée ailleurs.'} {pendingExecution&&'Votre saisie reste en mémoire. Pour l’abandonner, revenez aux séances.'}</p>
           {!stored.ok&&<button className="record-button" type="button" onClick={() => setStored(loadWorkouts())}>Réessayer la lecture</button>}
-          <button className="record-button" type="button" onClick={returnToSessions}>Retour aux séances</button>
+          {!trackingVisible&&unavailableReturn}
         </>
       )}
       {selected&&(view==='tracking'||(view==='notes'&&notesReturn==='tracking'))&&(
-        <div hidden={view!=='tracking'||(!editable&&!pendingExecution&&stored.ok)}>
+        <div hidden={!trackingVisible}>
           <WorkoutExecution key={selected.id} initialWorkout={selected} latest={latest} active={view==='tracking'&&editable} editable={editable} onPendingChange={setPendingExecution}
+            headerAction={trackingVisible&&unavailableReturn} records={storedRecords.records}
             onSaved={(result) => {
               setStored(result)
               setSelected(result.workouts.find((item) => item.id===selected.id)??selected)
@@ -271,11 +277,11 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
               setSelected(null)
               changeView('list')
               onCompleted(result,selected.id)
-            }} onBack={() => leaveTracking('detail')} onList={returnToSessions}
+            }} onBack={() => leaveTracking('detail')}
             onNotes={() => { setNotesReturn('tracking'); changeView('notes') }} />
         </div>
       )}
-      {selected&&view==='tracking'&&<button className="record-button workout-tracking-return" type="button" onClick={returnToSessions}>Retour aux séances</button>}
+      {selected&&trackingVisible&&<button className="record-button workout-tracking-return" type="button" onClick={returnToSessions}>Retour aux séances</button>}
       {!unavailable&&view!=='tracking'&&(view==='editor'&&draft? (
         <>
           <div className="page-heading forge-heading workout-heading">
@@ -317,7 +323,7 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
             <p><time dateTime={selected.date}>{formatWorkoutDate(selected.date)}</time> · {selected.status==='planned'? 'Planifiée':'Terminée'}</p>
           </div>
           {error&&<p className="record-error" role="alert">{error}</p>}
-          <WorkoutDetail workout={selected} forge onBack={() => changeView('list')} onTrack={() => openWorkout(selected.id,'tracking')} onEdit={editWorkout} onNotes={() => openWorkout(selected.id,'notes')} onDelete={() => {
+          <WorkoutDetail workout={latest??selected} records={storedRecords.records} forge onBack={() => changeView('list')} onTrack={() => openWorkout(selected.id,'tracking')} onEdit={editWorkout} onNotes={() => openWorkout(selected.id,'notes')} onDelete={() => {
             setDeleteError(null)
             setDeleteTarget(structuredClone(selected))
           }} />
@@ -366,7 +372,7 @@ function WorkoutSessions({ storedRecords,onOpenRecords,screen,onScreenChange,onT
                       </div>
                       <div className="workout-card-actions workout-session-actions">
                         <button className="record-button record-button-primary" type="button" aria-label={`Ouvrir : ${workout.title}`} onClick={() => openWorkout(workout.id)}>Ouvrir</button>
-                        <button className="record-button" type="button" aria-label={`Notes : ${workout.title}`} onClick={() => openWorkout(workout.id,'notes')}>Notes</button>
+                        <button className="record-button record-button-notes" type="button" aria-label={`Notes : ${workout.title}`} onClick={() => openWorkout(workout.id,'notes')}>Notes</button>
                         <button className="record-button workout-duplicate" type="button" aria-label={`Dupliquer : ${workout.title}`} onClick={() => duplicateWorkout(workout.id)}>Dupliquer</button>
                       </div>
                     </article>

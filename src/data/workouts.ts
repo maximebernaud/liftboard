@@ -1,5 +1,6 @@
 import { isAppWorkout } from '../lib/workoutSchema.ts'
-import { hasWorkoutExecution } from '../lib/workoutExecution.ts'
+import { hasWorkoutExecution, resolvePlannedLoads } from '../lib/workoutExecution.ts'
+import type { PersonalRecord } from './personalRecords.ts'
 import { withSetExecution } from '../lib/workoutSetExecution.ts'
 import { findWorkoutSet, sameExecutionTarget, storedWorkoutProgramSignature as workoutProgramSignature, sameStoredSetExecution } from '../lib/workoutComparison.ts'
 import { workoutCompletionError } from '../lib/workoutHistory.ts'
@@ -150,6 +151,7 @@ export function updateWorkoutSetExecution(
   setId: string,
   execution: AppSetExecution,
   storage?: WorkoutStorage,
+  trackingRecords: readonly PersonalRecord[] | null = null,
 ): WorkoutsResult | { ok: false; error: string; workouts: Workout[] } {
   if (!isWorkout(original) || !identifier(blockId) || !identifier(setId)) {
     return fail('Résultat invalide. Aucune modification enregistrée.')
@@ -161,11 +163,15 @@ export function updateWorkoutSetExecution(
   if (!latest || !latestSet || !sameExecutionTarget(original, latest, blockId, setId)) {
     return { ok: false, workouts: current.workouts, error: 'Les résultats ou la programmation de cette série ont changé ailleurs. L’action a été refusée.' }
   }
-  const candidate = withSetExecution(latestSet, execution)
+  const plan = resolvePlannedLoads(latest, trackingRecords)
+  if (!sameExecutionTarget(resolvePlannedLoads(original, trackingRecords), plan, blockId, setId)) {
+    return { ok: false, workouts: current.workouts, error: 'La charge prévue a changé ailleurs. L’action a été refusée.' }
+  }
+  const candidate = withSetExecution(findWorkoutSet(plan, blockId, setId)!, execution)
   if (!candidate) return fail('Résultat invalide : renseignez uniquement les valeurs du type de suivi, strictement positives et dans les limites numériques sûres. Aucune modification enregistrée.')
   const updated: Workout = {
     ...latest,
-    exercises: latest.exercises.map((block) => block.id !== blockId ? block : ({
+    exercises: plan.exercises.map((block) => block.id !== blockId ? block : ({
       ...block, sets: block.sets.map((set) => set.id !== setId ? set : candidate),
     })),
   }

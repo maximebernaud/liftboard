@@ -126,6 +126,35 @@
   font-weight: 500;
 }
 
+.workout-record-warning {
+  color: var(--lb-color-warning);
+  font-weight: 600;
+}
+
+.workout-record-context:has(> .workout-record-warning) {
+  grid-template-columns: fit-content(100%) minmax(0, 1fr);
+  column-gap: 0;
+}
+
+.workout-record-context > .workout-record-warning {
+  grid-column: 1;
+  justify-self: center;
+  text-align: center;
+}
+
+.workout-record-context > .workout-record-warning ~ button {
+  grid-column: 1;
+}
+
+.workout-record-context > .workout-record-warning ~ p {
+  grid-column: 1 / -1;
+}
+
+.workout-record-context p > .workout-record-warning {
+  display: block;
+  margin-bottom: var(--lb-space-1);
+}
+
 .workout-set {
   min-width: 0;
   margin: 0;

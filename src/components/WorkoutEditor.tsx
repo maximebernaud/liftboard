@@ -133,7 +133,7 @@ function ExerciseBlock({ block,number,errors,storedRecords,onChange,onRemove,onO
             aria-haspopup="dialog"
             onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); onChooseMovement(isTouchActivation(event.nativeEvent)) }}
           >
-            <span>{exerciseName}</span><span aria-hidden="true">Changer ↗</span>
+            <span>{exerciseName}</span><span aria-hidden="true">Changer</span>
           </button>
           {errors.exercise&&<p className="record-error" role="alert">{errors.exercise}</p>}
         </div>
@@ -143,13 +143,13 @@ function ExerciseBlock({ block,number,errors,storedRecords,onChange,onRemove,onO
           {storedRecords.records===null? (
             <p className="record-error">Records indisponibles. {storedRecords.error}</p>
           ):!recordSupported? (
-            <p>{historicalMethodUnavailable} {record
+            <p><span className="workout-record-warning">{historicalMethodUnavailable}</span> {record
               ? 'Utilisez la méthode « % du 1RM » pour exploiter votre record.'
               : 'Utilisez la méthode « % du 1RM » avec un record de référence disponible.'}</p>
           ):record? (
             <p>Record actuel (1RM) : <strong>{record.oneRepMaxKg.toString().replace('.',',')} kg</strong></p>
           ):(
-            <p>Record à renseigner</p>
+            <p className="workout-record-warning">Record à renseigner</p>
           )}
           {block.sets.some((set) => set.savedLoad!==undefined)&&<p>Les charges déjà enregistrées restent figées.{recordSupported&&' Le record actuel s’applique aux nouveaux calculs.'}</p>}
           {recordSupported&&(!record||storedRecords.records===null)&&(
@@ -183,9 +183,9 @@ function ExerciseBlock({ block,number,errors,storedRecords,onChange,onRemove,onO
             :storedRecords.records===null
               ? 'Records indisponibles'
             :!recordSupported
-              ? historicalMethodUnavailable
+              ? 'Méthode incompatible'
               :load.status==='missing-record'
-                ? 'Record à renseigner'
+                ? <span className="workout-record-warning">Record à renseigner</span>
                 :load.status==='invalid-input'
                   ? 'Saisie à compléter'
                   :'Calcul indisponible'
@@ -304,7 +304,7 @@ function ExerciseBlock({ block,number,errors,storedRecords,onChange,onRemove,onO
                         Calculer cette charge
                       </button>
                     )}
-                    <button className="record-button workout-set-toggle" type="button"
+                    <button className={`record-button workout-set-toggle${expanded? '':' record-button-edit'}`} type="button"
                       aria-label={`${expanded? 'Replier':'Modifier'} la série ${index+1} de l’exercice ${number}`}
                       aria-expanded={expanded} aria-controls={`${setId}-editor`}
                       disabled={needsCorrection} aria-describedby={needsCorrection? `${setId}-collapse-hint`:undefined}

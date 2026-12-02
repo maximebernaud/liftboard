@@ -3273,12 +3273,12 @@ try {
       activeId: document.activeElement.id,
     }
   }, lot2Scope(block, index))
-  async function setupLot2(source = lot2Source) {
+  async function setupLot2(source = lot2Source, records = lot2Records) {
     await call((source, records) => {
       localStorage.setItem('liftboard.workouts.v1', JSON.stringify([source]))
       localStorage.setItem('liftboard.personal-records.v1', JSON.stringify(records))
       sessionStorage.setItem('liftboard.navigation.v1', JSON.stringify({ section: 'sessions', trackingWorkoutId: source.id }))
-    }, source, lot2Records)
+    }, source, records)
     await reload(true)
     await viewport(412, 'lot2-setup')
   }
@@ -3403,7 +3403,7 @@ try {
         rounding: missing ? { mode: 'exact' } : { mode: 'down', increment: 5 },
         load: missing ? null : { exactKg: 1, selectedKg: 0 },
       }
-      await setupLot2(source)
+      await setupLot2(source, missing ? [] : lot2Records)
       await click('Fermer l’édition', lot2Scope())
       assert.equal((await lot2State()).direct, false)
       assert.equal((await lot2State()).compact, true)

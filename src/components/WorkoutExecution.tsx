@@ -1,10 +1,11 @@
 import { plannedSetLoad, setPrescription } from '../lib/workoutPresentation'
-import { useEffect, useRef, useState } from 'react'
+import type { PersonalRecord } from '../data/personalRecords'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { exercises } from '../data/exercises'
 import { completeWorkout, loadWorkouts, updateWorkoutSetExecution, type WorkoutsResult } from '../data/workouts'
 import { workoutCompletionError, workoutCompletionMessage } from '../lib/workoutHistory'
 import {
-  executionNumberInput, getWorkoutProgress,
+  executionNumberInput, getWorkoutProgress, resolvePlannedLoads,
 } from '../lib/workoutExecution'
 import {
   appExecutionInputs, confirmAppSetExecution, hasPendingAppExecutionInputs, parseSetExecutionField,
@@ -42,10 +43,11 @@ function nextUnstartedSetId(workout: Workout, afterId?: string): string | null {
   return sets.slice(start).find((set) => set.execution === undefined)?.id ?? null
 }
 
-function ExecutionSet({ workout, blockId, set: latestSet, number, selected, onSelect, onSaved, draft, onDraft, onReload }: {
+function ExecutionSet({ workout, blockId, set: latestSet, trackingRecords, number, selected, onSelect, onSaved, draft, onDraft, onReload }: {
   workout: Workout
   blockId: string
   set: WorkoutSet
+  trackingRecords: readonly PersonalRecord[] | null
   number: number
   selected: boolean
   onSelect: (id: string | null) => void
@@ -55,7 +57,7 @@ function ExecutionSet({ workout, blockId, set: latestSet, number, selected, onSe
   onReload: (result: SavedResult) => void
 }) {
   const base = draft?.base ?? workout
-  const set = draft ? findWorkoutSet(base, blockId, latestSet.id)! : latestSet
+  const set = draft ? findWorkoutSet(resolvePlannedLoads(base, trackingRecords), blockId, latestSet.id)! : latestSet
   // Une écriture partielle peut déjà être enregistrée pendant que le champ conserve sa graphie.
   const [display, setDisplay] = useState<{ base: Workout; inputs: SetExecutionInputs } | null>(null)
   const inputs = draft?.inputs ?? (display && sameExecutionTarget(display.base, workout, blockId, set.id)
@@ -94,7 +96,7 @@ function ExecutionSet({ workout, blockId, set: latestSet, number, selected, onSe
 
   function persist(execution: AppSetExecution, fillInputs = false, next = inputs) {
     if (conflict) return
-    const result = updateWorkoutSetExecution(base, blockId, set.id, execution)
+    const result = updateWorkoutSetExecution(base, blockId, set.id, execution, undefined, trackingRecords)
     if (!result.ok) {
       if ('workouts' in result) {
         keep(next, execution, null, true)
@@ -145,7 +147,7 @@ function ExecutionSet({ workout, blockId, set: latestSet, number, selected, onSe
     setShowRequired(false)
   }
 
-  const openButton = <button ref={editButton} className="record-button workout-execution-toggle" type="button" hidden={!compact && !plannedReady}
+  const openButton = <button ref={editButton} className={`record-button workout-execution-toggle${saved?.completed ? ' record-button-edit' : ''}`} type="button" hidden={!compact && !plannedReady}
     aria-label={`${saved?.completed ? 'Modifier' : 'Ajuster'} la série ${number}`} aria-expanded={!compact && !plannedReady} aria-controls={`${id}-editor`}
     aria-describedby={compact || plannedReady ? saved?.completed ? `${id}-result ${id}-planned-summary` : `${id}-planned-result` : undefined}
     onClick={() => {
@@ -273,21 +275,24 @@ function ExecutionSet({ workout, blockId, set: latestSet, number, selected, onSe
   )
 }
 
-export default function WorkoutExecution({ initialWorkout, latest, active, editable, onSaved, onCompleted, onPendingChange, onBack, onList, onNotes }: {
+export default function WorkoutExecution({ initialWorkout, latest, records, active, editable, headerAction, onSaved, onCompleted, onPendingChange, onBack, onNotes }: {
   initialWorkout: Workout
+  records: readonly PersonalRecord[] | null
   latest: Workout | null | undefined
   active: boolean
   editable: boolean
+  headerAction: ReactNode
   onSaved: (result: SavedResult) => void
   onCompleted: (result: SavedResult) => void
   onPendingChange: (pending: boolean) => void
   onBack: () => void
-  onList: () => void
   onNotes: () => void
 }) {
   const [lastReliable, setLastReliable] = useState(initialWorkout)
   if (latest && latest !== lastReliable) setLastReliable(latest)
   const workout = latest ?? lastReliable
+  const [trackingRecords] = useState(records)
+  const plan = resolvePlannedLoads(workout, trackingRecords)
   const [drafts, setDrafts] = useState<PerformanceDraft[]>([])
   // Mémoriser le premier conflit observé, même si la valeur distante revient ensuite à sa valeur initiale.
   if (latest !== undefined && drafts.some(d => !d.conflict && !sameExecutionTarget(d.base, latest, d.blockId, d.setId))) {
@@ -309,18 +314,20 @@ export default function WorkoutExecution({ initialWorkout, latest, active, edita
   useEffect(() => { onPendingChange(pending) }, [onPendingChange, pending])
   useEffect(() => { if (active) heading.current?.focus({ preventScroll: true }) }, [active])
 
+  const kicker = <p className="forge-kicker">Entraînement / En cours</p>
   return (
     <>
       <div className="page-heading forge-heading workout-tracking-heading">
-        <p className="forge-kicker">Entraînement / En cours</p>
-        <h1 id={active ? 'workout-page-title' : undefined} ref={heading} tabIndex={-1}>Suivi de séance</h1>
+        {headerAction ? <div className="workout-tracking-heading-row">{kicker}{headerAction}</div> : kicker}
+        <div className="workout-tracking-title-row">
+          <h1 id={active ? 'workout-page-title' : undefined} ref={heading} tabIndex={-1}>Suivi de séance</h1>
+          {editable && <button className="record-button" type="button" onClick={onBack}><span aria-hidden="true">←</span> Retour à la séance</button>}
+        </div>
         <p className="workout-heading-context">{workout.title} · <time dateTime={workout.date}>{day}/{month}/{year}</time> · {workout.status === 'planned' ? 'Planifiée' : 'Terminée'}</p>
         <p className="record-hint">Confirmez uniquement les séries réellement effectuées.</p>
       </div>
       <div className="workout-tracking-navigation">
-        {editable && <button className="record-button" type="button" onClick={onList}>Retour aux séances</button>}
-        <button className="record-button workout-back" type="button" onClick={onBack}><span aria-hidden="true">←</span> Retour à la séance</button>
-        <button className="record-button workout-notes-link" type="button" disabled={!editable} onClick={onNotes}>Notes de séance</button>
+        <button className="record-button record-button-notes" type="button" disabled={!editable} onClick={onNotes}>Notes de séance</button>
       </div>
       {drafts.filter(d => !findWorkoutSet(workout, d.blockId, d.setId)).map(d => {
         const original = findWorkoutSet(d.base, d.blockId, d.setId)!
@@ -344,10 +351,10 @@ export default function WorkoutExecution({ initialWorkout, latest, active, edita
           <progress max={progress.total} value={progress.completed} aria-label={`${progress.completed} séries réalisées sur ${progress.total}`} />
           <p id="workout-execution-hint" className="record-hint">Saisie valide sauvegardée automatiquement dans ce navigateur. Confirmez uniquement les séries réellement effectuées.</p>
         </section>
-        {workout.exercises.map((block, index) => (
+        {plan.exercises.map((block, index) => (
           <section className="workout-exercise" key={block.id} aria-labelledby={`tracking-${block.id}`}>
             <h2 id={`tracking-${block.id}`}>{index + 1}. {exercises.find((item) => item.id === block.exerciseId)?.name}</h2>
-            {block.sets.map((set, number) => <ExecutionSet key={set.id} workout={workout} blockId={block.id} set={set}
+            {block.sets.map((set, number) => <ExecutionSet key={set.id} workout={workout} blockId={block.id} set={set} trackingRecords={trackingRecords}
               number={number + 1} selected={selectedSetId === set.id} onSelect={setSelectedSetId}
               draft={drafts.find(d => d.blockId === block.id && d.setId === set.id)}
               onDraft={next => changeDraft(block.id, set.id, next)} onReload={onSaved} onSaved={(result, newlyConfirmed) => {

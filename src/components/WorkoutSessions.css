@@ -30,7 +30,7 @@
   background: var(--lb-color-accent-hover);
 }
 
-.workout-sessions-forge .record-button:where(.workout-back, .workout-notes-link, .workout-remove,
+.workout-sessions-forge .record-button:where(.workout-back, .workout-remove,
   .workout-set-toggle, .workout-set-duplicate, .workout-execution-toggle, .workout-execution-close,
   .workout-session-actions > button:not(:first-child), .workout-form-actions > button:not(:first-child),
   .workout-card-actions > button:last-child, .data-backup-actions > button:last-child) {
@@ -513,23 +513,49 @@
   margin-bottom: var(--lb-space-4);
 }
 
+.workout-tracking-unavailable-title + .record-error {
+  margin-block-start: var(--lb-space-2);
+}
+
+.workout-tracking-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lb-space-2) var(--lb-space-4);
+  margin-block: var(--lb-space-6) var(--lb-space-5);
+}
+
+.workout-tracking-heading .workout-tracking-heading-row > .forge-kicker {
+  margin: 0;
+}
+
+.workout-tracking-heading-row > button {
+  margin-inline-start: auto;
+}
+
 .workout-sessions-forge .workout-tracking-navigation {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--lb-space-2);
   margin-bottom: var(--lb-space-8);
 }
 
-.workout-sessions-forge .workout-tracking-navigation .workout-back {
-  margin: 0;
+.workout-tracking-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--lb-space-2) var(--lb-space-4);
 }
 
-.workout-sessions-forge .workout-tracking-navigation .workout-notes-link {
-  min-height: var(--lb-touch-min);
-  border-color: var(--lb-color-control-border);
-  color: var(--lb-color-text);
-  background: var(--lb-color-surface);
+.workout-tracking-title-row > .record-button {
+  margin-inline-start: auto;
+  color: var(--lb-color-text-muted);
+  border-color: transparent;
+}
+
+.workout-tracking-title-row + .workout-heading-context {
+  margin-top: var(--lb-space-4);
 }
 
 .workout-sessions-forge .workout-execution-progress {
@@ -710,6 +736,41 @@
 }
 
 @container sessions (min-width: 44em) {
+  .workout-movement-context:has(.workout-record-warning) {
+    row-gap: var(--lb-space-2);
+    align-items: center;
+  }
+
+  .workout-movement-context:has(.workout-record-warning) > .workout-field {
+    display: contents;
+  }
+
+  .workout-movement-context:has(.workout-record-warning) > .workout-field > * {
+    grid-column: 1;
+  }
+
+  .workout-movement-context:has(.workout-record-warning) > .workout-record-context {
+    grid-area: 2 / 2;
+  }
+
+  .workout-movement-context > .workout-record-context:has(> .workout-record-warning) {
+    grid-row: 1 / span 2;
+    grid-template-rows: subgrid;
+    align-self: stretch;
+  }
+
+  .workout-movement-context > .workout-record-context:has(> .workout-record-warning ~ p) {
+    grid-row: 1 / span 3;
+  }
+
+  .workout-record-context > .workout-record-warning ~ button {
+    grid-row: 2;
+  }
+
+  .workout-movement-context:has(.workout-record-context > .workout-record-warning) .workout-movement-button {
+    align-self: stretch;
+  }
+
   .workout-sessions-forge .workout-session-row,
   .workout-sessions-forge .workout-resume-row {
     grid-template-columns: minmax(0, 1fr) auto;

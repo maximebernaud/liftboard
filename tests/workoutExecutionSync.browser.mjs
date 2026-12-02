@@ -92,17 +92,19 @@ async function peerSave(value) {
   await edit('B', value)
   await click('B', 'Enregistrer la correction', form)
 }
-async function leaveByButton(index, dirty) {
+async function leaveByButton(index, dirty, screen = 'indisponible') {
   const before = await persisted()
   const counts = await writes()
   const buttons = await a.call(index => {
     const buttons = [...document.querySelectorAll('.workout-sessions button')].filter(el =>
-      el.getClientRects().length && el.textContent.trim() === 'Retour aux séances')
+      el.getClientRects().length && ['← Retour à la séance', 'Retour aux séances'].includes(el.textContent.trim()))
     window.returnButton = buttons[index]
-    return buttons.map(el => el.matches(':enabled'))
+    return buttons.map(el => el.matches(':enabled') && el.textContent.trim())
   }, index)
   console.log('Retour haut/bas activables', buttons, 'bouton testé', index + 1)
-  assert.deepEqual(buttons, [true, true])
+  const list = 'Retour aux séances'
+  assert.deepEqual(buttons, screen === 'normal' ? ['← Retour à la séance', list] :
+    screen === 'sans suivi' ? [list] : [list, list])
   await a.call(() => window.returnButton.focus())
   await a.key('Tab', 9, 8)
   assert.ok(await a.call(() => document.activeElement !== window.returnButton))
@@ -120,7 +122,8 @@ async function leaveByButton(index, dirty) {
     await a.key('Enter', 13)
     await a.click('Abandonner la saisie', 'dialog[open]')
   }
-  assert.equal(await a.evaluate('document.querySelector("#workout-page-title").textContent'), 'Mes séances')
+  assert.equal(await a.evaluate('document.querySelector("#workout-page-title").textContent'),
+    screen === 'normal' && index === 0 ? before[0].title : 'Mes séances')
   assert.equal(await a.evaluate('document.querySelector("dialog[open]") === null'), true)
   assert.deepEqual(await writes(), counts)
   assert.deepEqual(await persisted(), before)
@@ -286,39 +289,80 @@ try {
   assert.deepEqual(await persisted(), terminal)
   console.log('OK — clôture distante, brouillon lisible, sortie explicitement confirmée ; écritures 0/2')
 
-  await seed()
-  await a.viewport(390, 844)
-  await click('A', 'Confirmer tel que prévu : série 1')
-  await click('B', 'Confirmer tel que prévu : série 2')
-  await edit('A', '77,')
-  await click('B', 'Terminer la séance')
-  await click('B', 'Terminer la séance', 'dialog[open]')
-  await wait(() => a.call(() => document.querySelector('.workout-sessions').innerText.includes('terminée ailleurs')), 'clôture dans B')
-  assert.equal(await localValue(), '77,')
-  assert.ok(await a.call(() => [...document.querySelectorAll('.workout-execution-content input, .workout-execution-content button')]
-    .filter(el => el.textContent.trim() !== 'Retour aux séances').every(el => el.matches(':disabled'))))
-  assert.deepEqual((await persisted())[0].exercises[0].sets.map(s => s.execution), [
-    { completed: true, reps: 3, loadKg: 75 }, { completed: true, reps: 3, loadKg: 80 },
-  ])
-  assert.deepEqual((await persisted())[0].notes, fixture.notes)
-  await leaveByButton(1, true)
-  assert.deepEqual(await writes(), [1, 2])
-  console.log('OK — clôture distante, retour inférieur à 390 px, notes et 75/80 kg intacts ; sortie 0/0')
+  for (const index of [0, 1]) {
+    await seed()
+    await a.viewport(390, 844)
+    await click('A', 'Confirmer tel que prévu : série 1')
+    await click('B', 'Confirmer tel que prévu : série 2')
+    await edit('A', '77,')
+    await click('B', 'Terminer la séance')
+    await click('B', 'Terminer la séance', 'dialog[open]')
+    await wait(() => a.call(() => document.querySelector('.workout-sessions').innerText.includes('terminée ailleurs')), 'clôture dans B')
+    assert.equal(await localValue(), '77,')
+    assert.ok(await a.call(() => [...document.querySelectorAll('.workout-execution-content input, .workout-execution-content button')]
+      .filter(el => el.textContent.trim() !== 'Retour aux séances').every(el => el.matches(':disabled'))))
+    assert.deepEqual((await persisted())[0].exercises[0].sets.map(s => s.execution), [
+      { completed: true, reps: 3, loadKg: 75 }, { completed: true, reps: 3, loadKg: 80 },
+    ])
+    assert.deepEqual((await persisted())[0].notes, fixture.notes)
+    if (index === 0) {
+      for (const width of [320, 390, 768, 1440]) {
+        await a.viewport(width)
+        const layout = await a.call(() => {
+          const heading = document.querySelector('.workout-tracking-heading')
+          const label = heading.querySelector('.forge-kicker').getBoundingClientRect()
+          const button = heading.querySelector('button').getBoundingClientRect()
+          const alert = document.querySelector('.workout-sessions > [role=alert]').getBoundingClientRect()
+          return {
+            aligned: Math.abs(heading.getBoundingClientRect().right - button.right) < 1,
+            sameLine: Math.abs(label.top + label.height / 2 - button.top - button.height / 2) < 1 && label.right < button.left,
+            wrapped: button.top > label.bottom, spaced: Math.min(button.top, label.top) > alert.bottom &&
+              Math.abs(alert.top - document.querySelector('#workout-page-title').getBoundingClientRect().bottom - 8) < 1,
+            fits: button.height >= 44 && button.left >= 0 && button.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth,
+          }
+        })
+        assert.ok(layout.aligned && layout.spaced && layout.fits && (layout.sameLine || (width < 768 && layout.wrapped)),
+          width + ' px ' + JSON.stringify(layout))
+        await a.call(() => window.scrollTo(0, 0))
+        await a.capture('retour-suivi-' + width)
+      }
+    }
+    await leaveByButton(index, true)
+    assert.deepEqual(await writes(), [1, 2])
+    console.log('OK — clôture distante, retour ' + (index === 0 ? 'supérieur' : 'inférieur') + ', notes et 75/80 kg intacts ; sortie 0/0')
+  }
   await a.viewport(1280)
 
   for (const index of [0, 1]) {
-    for (const mode of ['direct', 'brouillon', 'clôture sans brouillon']) {
+    for (const mode of ['direct', 'brouillon']) {
       await completedFixture()
       if (mode === 'brouillon') await edit('A', '77,')
-      if (mode === 'clôture sans brouillon') {
-        await click('B', 'Terminer la séance')
-        await click('B', 'Terminer la séance', 'dialog[open]')
-        await wait(() => a.call(() => document.querySelector('.workout-sessions').innerText.includes('terminée ailleurs')), mode)
+      if (index === 0 && mode === 'direct') {
+        for (const width of [320, 390, 768, 1440]) {
+          await a.viewport(width)
+          assert.ok(await a.call(() => {
+            const rect = selector => document.querySelector(selector).getBoundingClientRect()
+            const back = rect('.workout-tracking-title-row button')
+            const title = rect('.workout-tracking-title-row h1')
+            const right = rect('.workout-tracking-heading').right
+            return Math.abs(back.right - right) <= 1 && Math.abs(rect('.workout-tracking-navigation button').right - right) <= 1 &&
+              (back.left > title.right && Math.abs(back.top + back.height / 2 - title.top - title.height / 2) <= 1 ||
+                innerWidth < 768 && back.top >= title.bottom)
+          }), 'Alignement des retours et des notes à ' + width)
+          await a.capture('suivi-normal-' + width)
+        }
       }
-      await leaveByButton(index, mode === 'brouillon')
+      await leaveByButton(index, mode === 'brouillon', 'normal')
       console.log('OK — retour ' + (index === 0 ? 'supérieur' : 'inférieur') + ', ' + mode + ' ; sortie 0/0')
     }
   }
+
+  await completedFixture()
+  await click('B', 'Terminer la séance')
+  await click('B', 'Terminer la séance', 'dialog[open]')
+  await wait(() => a.call(() => document.querySelector('.workout-sessions').innerText.includes('terminée ailleurs')), 'clôture sans brouillon')
+  await leaveByButton(0, false, 'sans suivi')
+  console.log('OK — indisponibilité sans suivi conservé, retour unique vers la liste ; sortie 0/0')
 
   await completedFixture()
   await click('A', 'Modifier la série 1')

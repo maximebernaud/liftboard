@@ -1,3 +1,6 @@
+import type { PersonalRecord } from '../data/personalRecords.ts'
+import { isRecordExerciseId } from '../data/exercises.ts'
+import { getWorkoutSetLoad } from './workoutDraft.ts'
 import { plannedSetLoad } from './workoutPresentation.ts'
 import { decimalParts } from './loadCalculator.ts'
 import type { AppWorkout as Workout, LegacyWorkoutSet, LoadedWorkoutSetV2, Workout as LegacyWorkout, WorkoutSetExecution } from '../types/workout.ts'
@@ -118,6 +121,25 @@ export function hasPendingExecutionInputs(inputs: ExecutionInputs, saved: Workou
 
 export function hasWorkoutExecution(workout: Workout): boolean {
   return workout.exercises.some((block) => block.sets.some((set) => set.execution !== undefined))
+}
+
+/** Complète uniquement les charges historiques absentes avant la première performance. */
+export function resolvePlannedLoads(workout: Workout, records: readonly PersonalRecord[] | null): Workout {
+  if (!records?.length || workout.status !== 'planned' || hasWorkoutExecution(workout)) return workout
+  const exercises = workout.exercises.map(block => {
+    if (!isRecordExerciseId(block.exerciseId)) return block
+    const record = records.find(item => item.exerciseId === block.exerciseId)
+    if (!record) return block
+    return { ...block, sets: block.sets.map(set => {
+      if (set.schemaVersion === 2 || set.load !== null) return set
+      const result = getWorkoutSetLoad({ id: set.id, repsInput: String(set.reps),
+        intensityInput: String(set.intensityPct), rounding: set.rounding }, record.oneRepMaxKg)
+      return result.status === 'ready'
+        ? { ...set, load: { exactKg: result.exactKg, selectedKg: result.selectedKg } }
+        : set
+    }) }
+  })
+  return { ...workout, exercises }
 }
 
 export function getWorkoutProgress(workout: Workout): { completed: number; total: number } {

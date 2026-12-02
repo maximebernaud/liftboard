@@ -58,6 +58,26 @@ function save(source: Workout, execution: WorkoutSetExecution, storage: MemorySt
 
 const performed: WorkoutSetExecution = { completed: true, reps: 2, loadKg: 77.5 }
 
+it('fige les charges tardives avec la première saisie partielle et préserve les charges déjà connues', () => {
+  const source = fixture(), storage = new MemoryStorage()
+  const [block] = source.exercises
+  block.sets[1].load = null
+  block.sets[1].rounding = { mode: 'up', increment: 5 }
+  source.exercises[1].sets[0].load = null
+  storage.data.set(workoutsStorageKey, JSON.stringify([source]))
+  const partial = { completed: false as const, reps: 1, loadKg: null }
+  const result = updateWorkoutSetExecution(source, block.id, block.sets[0].id, partial, storage,
+    [{ exerciseId: 'snatch', oneRepMaxKg: 101 }])
+  assert.ok(result.ok)
+  const started = read(storage)[0]
+  assert.deepEqual(started.exercises[0].sets[0].load, { exactKg: 80, selectedKg: 80 })
+  assert.deepEqual(started.exercises[0].sets[1].load, { exactKg: 80.8, selectedKg: 85 })
+  assert.ok(updateWorkoutSetExecution(started, block.id, block.sets[0].id, performed, storage,
+    [{ exerciseId: 'front-squat', oneRepMaxKg: 150 }]).ok)
+  assert.equal(read(storage)[0].exercises[1].sets[0].load, null)
+  assert.equal(storage.writes, 2)
+})
+
 describe('modèle d’exécution rétrocompatible', () => {
   it('relit J5 sans migration, sans écriture et avec une progression nulle', () => {
     const source = fixture(), storage = new MemoryStorage()

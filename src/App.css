@@ -394,6 +394,19 @@
   scroll-margin-block: var(--lb-space-4) calc(var(--lb-mobile-nav-height) + env(safe-area-inset-bottom, 0px) + var(--lb-space-4));
 }
 
+.records-catalog .record-actions > .record-button-edit,
+.workout-sessions .record-button.record-button-edit {
+  color: var(--lb-color-text);
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.workout-sessions .record-button.record-button-notes {
+  color: var(--lb-color-text);
+  border-color: var(--lb-color-control-border);
+  background-color: transparent;
+}
+
 .record-hint,
 .record-error {
   font-size: var(--lb-text-sm);

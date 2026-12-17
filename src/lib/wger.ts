@@ -27,11 +27,29 @@ type Credit = {
 export type WgerDetail = {
   exerciseId: ExerciseId
   source: string
-  description: ({ text: string, language: 'fr' | 'en' } & Credit) | null
+  description: ({ text: string, language: 'fr' | 'en', blocks?: DescriptionBlock[] } & Credit) | null
   muscles: string[]
   secondaryMuscles: string[]
   equipment: string[]
   images: ({ id: number, url: string } & Credit)[]
+}
+
+export type DescriptionBlock = { tag: 'p' | 'ul' | 'ol', lines: string[] }
+
+// Conserver les listes simples seulement si la structure restitue tout le texte validé.
+function descriptionBlocks(html: string, text: string): DescriptionBlock[] | undefined {
+  if (!/<[ou]l>/i.test(html)) return
+  const blocks: DescriptionBlock[] = []
+  for (const part of html.split(/(<ul>[\s\S]*?<\/ul>|<ol>[\s\S]*?<\/ol>)/gi)) {
+    const list = /^<(ul|ol)>/i.exec(part)
+    if (list) {
+      const lines = Array.from(part.matchAll(/<li>([\s\S]*?)<\/li>/gi), match => descriptionText(match[1]))
+      blocks.push({ tag: list[1].toLowerCase() === 'ul' ? 'ul' : 'ol', lines })
+    } else {
+      for (const line of descriptionText(part).split('\n').filter(Boolean)) blocks.push({ tag: 'p', lines: [line] })
+    }
+  }
+  return blocks.flatMap(block => block.lines).join('\n') === text ? blocks : undefined
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -70,9 +88,12 @@ function getDescription(data: unknown, ref: WgerReference, source: string): Wger
     if (!approved) continue
     const item = translations.find(item => item.id === approved.id && item.language === language && item.exercise === ref.id)
     if (!item || !validCredit(item, approved)) continue
+    if (typeof item.description !== 'string') continue
     const text = descriptionText(item.description)
+    const blocks = text && descriptionBlocks(item.description, text)
     if (text) return {
       text, language: language === 12 ? 'fr' : 'en', source, author: approved.author,
+      ...(blocks && { blocks }),
       contributors: approved.contributors, license: wgerLicenses[approved.license],
     }
   }

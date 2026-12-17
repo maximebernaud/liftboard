@@ -94,8 +94,10 @@ async function inspectLayout(width) {
     const choices = [...dialog.querySelectorAll('.exercise-picker-choice')]
     const rowsAligned = choices.every(choice => {
       const box = choice.getBoundingClientRect()
-      const star = choice.nextElementSibling.getBoundingClientRect()
-      return !choice.textContent.includes('↗') && box.right <= star.left &&
+      const info = choice.parentElement.querySelector('[data-info-id]').getBoundingClientRect()
+      const star = choice.parentElement.querySelector('[data-favorite-id]').getBoundingClientRect()
+      return !choice.textContent.includes('↗') && box.right <= info.left && info.right <= star.left &&
+        Math.abs(box.top + box.height / 2 - info.top - info.height / 2) <= 1 &&
         Math.abs(box.top + box.height / 2 - star.top - star.height / 2) <= 1
     })
     const small = visible.filter(element => element.matches('button,input,select')).filter(element => { const rect = element.getBoundingClientRect(); return rect.width < 43.5 || rect.height < 43.5 }).map(element => element.textContent || element.id)

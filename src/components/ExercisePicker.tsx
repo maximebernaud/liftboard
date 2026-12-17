@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+﻿import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import ExerciseInfo from './ExerciseInfo'
 import { exercises, exerciseFamilies, type Exercise, type ExerciseId } from '../data/exercises'
 import { exerciseFavoritesStorageKey, loadExerciseFavorites, setExerciseFavorite } from '../data/exerciseFavorites'
 import { loadWorkouts } from '../data/workouts'
@@ -18,6 +19,23 @@ export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, 
   const dialog = useRef<HTMLDialogElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const id = useId()
+  const [detail, setDetail] = useState<Exercise | null>(null)
+  const listScroll = useRef<HTMLDivElement>(null)
+  const returnPoint = useRef<{ id: ExerciseId, listTop: number, dialogTop: number } | null>(null)
+
+  useLayoutEffect(() => {
+    if (detail) {
+      dialog.current?.querySelector<HTMLButtonElement>('.exercise-info-back')?.focus({ preventScroll: true })
+    } else if (returnPoint.current && dialog.current && listScroll.current) {
+      const { id, listTop, dialogTop } = returnPoint.current
+      listScroll.current.scrollTop = listTop
+      dialog.current.scrollTop = dialogTop
+      const origin = dialog.current.querySelector<HTMLButtonElement>(`[data-info-id="${id}"]`)
+      const fallback = dialog.current.querySelector<HTMLButtonElement>('.exercise-picker-close')
+      ;(origin ?? fallback)?.focus({ preventScroll: true })
+      returnPoint.current = null
+    }
+  }, [detail])
   const [query, setQuery] = useState('')
   const [family, setFamily] = useState<ExerciseFamilyFilter>('all')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
@@ -93,6 +111,15 @@ export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, 
               <span className="exercise-picker-meta">{exerciseFamilies.find((item) => item.id === exercise.family)?.name}<span> · {exercise.tags[0]}</span></span>
             </span>
           </button>
+          <button className="exercise-picker-info" type="button" data-info-id={exercise.id}
+            aria-label={`Voir la fiche de ${exercise.name}`} onClick={() => {
+              returnPoint.current = { id: exercise.id, listTop: listScroll.current?.scrollTop ?? 0, dialogTop: dialog.current?.scrollTop ?? 0 }
+              setDetail(exercise)
+            }}>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <circle cx="12" cy="12" r="9" /><path d="M12 11v6m0-10v2" />
+            </svg>
+          </button>
           <button className="exercise-picker-favorite" type="button" data-favorite-id={exercise.id}
             aria-label={`${favorite ? 'Retirer' : 'Ajouter'} ${exercise.name} ${favorite ? 'des' : 'aux'} favoris`}
             aria-pressed={favorite} onClick={() => toggleFavorite(exercise)}>
@@ -103,7 +130,7 @@ export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, 
     </ul>
   }
 
-  return <dialog ref={dialog} className="exercise-picker" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`}
+  return <dialog ref={dialog} className="exercise-picker" aria-modal="true" aria-labelledby={detail ? `${id}-detail` : `${id}-title`} aria-describedby={detail ? undefined : `${id}-hint`}
     onMouseDown={(event) => {
       // Laisser le clic aboutir sans fermer le clavier ni déplacer la ligne sous le doigt.
       if (event.currentTarget.hasAttribute('data-compact') && document.activeElement === search.current &&
@@ -113,13 +140,14 @@ export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, 
       // Un champ search natif consomme sinon le premier Échap pour effacer sa valeur.
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel(); return }
       if (event.key !== 'Tab') return
-      const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input, select')]
+      const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input, select, summary, a[href]')]
         .filter((element) => element.getClientRects().length > 0)
       const destination = event.shiftKey && document.activeElement === controls[0] ? controls.at(-1)
         : !event.shiftKey && document.activeElement === controls.at(-1) ? controls[0] : null
       if (destination) { event.preventDefault(); destination.focus() }
     }}
     onCancel={(event) => { event.preventDefault(); onCancel() }}>
+    <div className="exercise-picker-list-view" hidden={!!detail}>
     <div className="exercise-picker-header">
       <div>
         <p className="exercise-picker-kicker">Bibliothèque<span> / {exercises.length} mouvements</span></p>
@@ -140,7 +168,7 @@ export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, 
       </div>
       <p id={`${id}-hint`}>Nom, alias français ou anglais, technique.</p>
     </div>
-    <div className="exercise-picker-scroll">
+    <div className="exercise-picker-scroll" ref={listScroll}>
       <div className="exercise-picker-filters">
         <fieldset className="exercise-picker-families">
           <legend>Famille</legend>
@@ -193,5 +221,8 @@ export default function ExercisePicker({ currentExerciseId, onSelect, onCancel, 
       <p>{purpose === 'record' ? 'Choisis un mouvement pour renseigner son 1RM ou ouvrir son Record existant.' : `Choisis un mouvement pour ${currentExerciseId ? 'remplacer celui du bloc' : 'l’ajouter à ta séance'}.`}</p>
       <button className="record-button" type="button" onClick={onCancel}>Annuler</button>
     </div>
+    </div>
+    {detail && <ExerciseInfo key={detail.id} exercise={detail} titleId={`${id}-detail`}
+      onBack={() => setDetail(null)} onClose={onCancel} onSelect={() => onSelect(detail.id)} />}
   </dialog>
 }

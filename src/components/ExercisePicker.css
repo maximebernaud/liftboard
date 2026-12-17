@@ -217,7 +217,7 @@
 
 .exercise-picker-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--lb-space-1);
   border-bottom: 1px solid var(--lb-color-border);
@@ -234,9 +234,80 @@
 }
 
 .exercise-picker-identity {
+  overflow-wrap: anywhere;
   display: grid;
   gap: var(--lb-space-1);
   min-width: 0;
+}
+
+.exercise-picker-list-view:not([hidden]) { display: contents; }
+
+.exercise-picker-info {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.exercise-picker .exercise-picker-info { color: var(--lb-color-text-muted); }
+
+.exercise-info-body {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: var(--lb-space-5);
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.exercise-info-body header {
+  padding-bottom: var(--lb-space-4);
+  border-bottom: 1px solid var(--lb-color-border);
+}
+
+.exercise-info-body figure { margin: 0; }
+.exercise-info-body img {
+  display: block;
+  width: 100%;
+  max-height: 20rem;
+  object-fit: contain;
+  box-sizing: border-box;
+  padding: var(--lb-space-3);
+  background: #f1efe8;
+}
+.exercise-info-description { display: grid; gap: .75em; line-height: 1.65; }
+.exercise-info-description :is(p, ul, ol) { margin: 0; }
+.exercise-info-description :is(ul, ol) { padding-inline-start: 1.5em; }
+.exercise-info-sources {
+  border-top: 1px solid var(--lb-color-border);
+  color: var(--lb-color-text-muted);
+  font-size: .875rem;
+}
+.exercise-info-sources summary { cursor: pointer; padding-block: .85em; min-height: var(--lb-touch-min); }
+.exercise-info-sources > div { margin-block: .75em; }
+.exercise-info-credit, .exercise-info-alias {
+  margin-top: var(--lb-space-2);
+  color: var(--lb-color-text-muted);
+  font-size: .875rem;
+}
+.exercise-info-credit a { color: inherit; text-decoration: underline; }
+.exercise-picker .exercise-info-back {
+  color: var(--lb-color-text-muted);
+  border: 1px solid var(--lb-color-control-border);
+  border-radius: var(--lb-space-1);
+  padding: var(--lb-space-2) var(--lb-space-3);
+  background: transparent;
+}
+.exercise-info-footer {
+  padding: var(--lb-space-3) var(--lb-space-4) max(var(--lb-space-3), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--lb-color-border);
+  text-align: end;
+}
+.exercise-picker .exercise-info-footer button {
+  max-width: 100%;
+  color: var(--lb-color-on-accent);
+  background: var(--lb-color-accent);
 }
 
 .exercise-picker-name {

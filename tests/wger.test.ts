@@ -141,6 +141,14 @@ describe('requête Wger', () => {
 })
 
 describe('normalisation des fiches', () => {
+  it('préserve paragraphes et listes sans perdre de texte', async () => {
+    const description = '<p>Avant</p><ul><li>Un</li><li><em>Deux</em></li></ul><p>Après</p>'
+    const result = await read({ ...bench, translations: [{ ...fr, description }] })
+    assert.deepEqual(result?.description?.blocks, [
+      { tag: 'p', lines: ['Avant'] }, { tag: 'ul', lines: ['Un', 'Deux'] }, { tag: 'p', lines: ['Après'] },
+    ])
+    assert.equal(result?.description?.text, 'Avant\nUn\nDeux\nAprès')
+  })
   it('préfère le français et conserve les crédits indépendants', async () => {
     const detail = await read({ ...bench, translations: [en, fr], images: [image],
       muscles: [{ name_en: 'Chest' }], muscles_secondary: [{ name: 'Triceps' }], equipment: [{ name: 'Barbell' }] })

@@ -4,7 +4,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-export async function startBrowser(baseUrl, artifacts) {
+export async function startBrowser(baseUrl, artifacts, onRequestPaused) {
   assert.ok(['127.0.0.1', 'localhost'].includes(new URL(baseUrl).hostname))
   const profile = await mkdtemp(join(tmpdir(), 'liftboard-e1-profile-'))
   const browser = spawn(process.env.LIFTBOARD_TEST_CHROME ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', [
@@ -61,6 +61,9 @@ export async function startBrowser(baseUrl, artifacts) {
         else item.resolve(data.result)
       }
       if (data.method === 'Runtime.exceptionThrown') errors.push(data.params.exceptionDetails)
+      if (data.method === 'Fetch.requestPaused' && onRequestPaused) {
+        onRequestPaused(data.params, command).catch(error => errors.push(String(error)))
+      }
       if (data.method === 'Page.javascriptDialogOpening') command('Page.handleJavaScriptDialog', { accept: true }).catch(() => {})
     })
     await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once: true }); socket.addEventListener('error', reject, { once: true }) })
